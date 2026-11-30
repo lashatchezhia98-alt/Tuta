@@ -27,14 +27,19 @@ export const fulfillmentLabels: Record<Fulfillment, [string, string]> = {
   cancelled: ["გაუქმებული", "Cancelled"],
 };
 export const paymentLabels: Record<string, [string, string]> = {
-  pending: ["მოლოდინში", "Pending"],
-  approved: ["დადასტურებული", "Approved"],
-  declined: ["უარყოფილი", "Declined"],
-  expired: ["ვადაგასული", "Expired"],
+  pending: ["დადასტურებას ველოდებით", "Waiting for confirmation"],
+  approved: ["გადახდილია", "Paid"],
+  declined: ["გადახდა ვერ დასრულდა", "Payment did not complete"],
+  expired: ["გადახდის ვადა ამოიწურა", "Payment expired"],
   reversed: ["დაბრუნებული", "Reversed"],
-  processing: ["მუშავდება", "Processing"],
-  created: ["შექმნილი", "Created"],
+  processing: ["დადასტურებას ველოდებით", "Waiting for confirmation"],
+  created: ["დადასტურებას ველოდებით", "Waiting for confirmation"],
 };
+export function paymentTone(status: string) {
+  if (status === "approved") return "success";
+  if (["declined", "expired", "reversed", "failed"].includes(status)) return "error";
+  return "action";
+}
 export type MarketOrder = {
   order_id: string;
   order_number?: number;

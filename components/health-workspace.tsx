@@ -364,6 +364,8 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
     <section ref={calendarSection} id="period-calendar" className="workspace-card period-calendar" tabIndex={-1} aria-labelledby="period-calendar-title">
       <h2 id="period-calendar-title">{t("კალენდარი", "Calendar")}</h2>
       {draft && <p>{t("მონიშნე პირველი და ბოლო დღე. დღის მოსახსნელად დააჭირე ხელახლა. წინა თვეებისთვის გამოიყენე ისრები.", "Select the first and last day. Tap again to remove a day. Use the arrows for earlier months.")}</p>}
+      <div className="period-calendar-layout">
+      <div className="period-calendar-main">
       <div className="workspace-row period-month">
         <button type="button" aria-label={t("წინა თვე", "Previous month")} disabled={busy} onClick={() => moveMonth(-1)}>‹</button>
         <h3 aria-live="polite">{new Intl.DateTimeFormat(ka ? "ka-GE" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(first))}</h3>
@@ -396,6 +398,7 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
         <h3>{t("კალენდრის ნიშნები", "Calendar key")}</h3>
         <ul>{labels.map(({ key, symbol, label }) => <li key={key}><CalendarKeyMark kind={key} symbol={symbol}/>{label}</li>)}</ul>
       </div>
+      </div>
       {draft ? <div className="period-day-detail">
         {review?.entries.length ? <div aria-live="polite"><h3>{t("ასე შეინახება", "This is what will be saved")}</h3>
           <ul>{review.entries.map(period => <li key={period.start}>{formatPeriod(period)}</li>)}</ul>
@@ -407,7 +410,7 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
           </button>
           <button type="button" disabled={busy} onClick={() => { setDraft(null); setMessage(""); }}>{t("გაუქმება", "Cancel")}</button>
         </div>
-      </div> : visibleDay && selectedInfo && <div className="period-day-detail" aria-live="polite">
+      </div> : visibleDay && selectedInfo ? <div className="period-day-detail" aria-live="polite">
         <h3>{calendarDateLabel(visibleDay, ka, true)}</h3>
         <ul className="period-day-info">{labels.filter(({ key }) => selectedInfo.state === key || selectedInfo[key as keyof typeof selectedInfo] === true)
           .map(({ key, symbol, label }) => <li key={key}><CalendarKeyMark kind={key} symbol={symbol}/>{label}</li>)}</ul>
@@ -420,7 +423,8 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
           <summary>{t("ჩანაწერის მართვა", "Manage entry")}</summary>
           <button type="button" disabled={busy} onClick={() => void removePeriod(recorded.start)}>{t("ჩანაწერის წაშლა", "Delete entry")}</button>
         </details>}
-      </div>}
+      </div> : <p className="period-day-detail">{t("აირჩიე დღე დეტალების სანახავად.", "Choose a day to see its details.")}</p>}
+      </div>
       {message && <p role="status">{message}</p>}
     </section>
 

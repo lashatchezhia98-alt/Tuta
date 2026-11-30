@@ -207,7 +207,7 @@ export const destinations = [
 ];
 export const mainTabs = [
   ["cycle", "პერიოდი", "Period"],
-  ["home", "მთავარი", "Home"],
+  ["home", "საზოგადოება", "Community"],
   ["market", "მარკეტი", "Market"],
   ["profile", "პროფილი", "Profile"],
 ];

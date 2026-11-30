@@ -1,6 +1,7 @@
 import React from "react";
 import { Platform } from "react-native";
 import Svg, { Path, Circle, Ellipse, G } from "react-native-svg";
+import { communityMoons } from "./community-mark.mjs";
 export function MoonFlower({ size = 240 }: { size?: number }) {
   return (
     <Svg
@@ -99,6 +100,11 @@ export function Icon({
   size?: number;
   color?: string;
 }) {
+  if (name === "communityMoons") return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+      {communityMoons.map(({ d, color }) => <Path key={d} d={d} fill={color}/>)}
+    </Svg>
+  );
   if (name === "periodMoon") {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
@@ -126,7 +132,6 @@ export function Icon({
     arrow: "m9 5 7 7-7 7",
     back: "m15 5-7 7 7 7",
     spark: "m12 2 3 7 7 3-7 3-3 7-7-3 7-3Z",
-    communityStars: "M11 5l1.8 4.2L17 11l-4.2 1.8L11 17l-1.8-4.2L5 11l4.2-1.8L11 5ZM4 1l.9 2.1L7 4l-2.1.9L4 7l-.9-2.1L1 4l2.1-.9L4 1ZM19 1l1.1 2.9L23 5l-2.9 1.1L19 9l-1.1-2.9L15 5l2.9-1.1L19 1ZM4 14l1 2.5L7.5 17.5l-2.5 1L4 21l-1-2.5-2.5-1 2.5-1L4 14ZM19 13l1.2 3.3L23.5 17.5l-3.3 1.2L19 22l-1.2-3.3-3.3-1.2 3.3-1.2L19 13ZM11 18l.7 1.8 1.8.7-1.8.7L11 23l-.7-1.8-1.8-.7 1.8-.7L11 18Z",
     lock: "M6 10h12v11H6ZM8 10V6a4 4 0 0 1 8 0v4",
     shield: "m12 3 7 3v5c0 4-3 7-7 10-4-3-7-6-7-10V6Zm-3 9 2 2 4-4",
     heart: "M12 20 4.5 12.5C-1 7 6.5 1.5 12 7c5.5-5.5 13 0 7.5 5.5Z",
@@ -147,11 +152,11 @@ export function Icon({
     >
       <Path
         d={extra[name] || paths[name] || paths.spark}
-        stroke={name === "communityStars" ? "none" : color}
+        stroke={color}
         strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
-        fill={name === "communityStars" ? color : "none"}
+        fill="none"
       />
     </Svg>
   );

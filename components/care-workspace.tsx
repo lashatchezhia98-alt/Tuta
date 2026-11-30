@@ -242,6 +242,8 @@ export default function CareWorkspace({ lang, doctorWorkspace = false }: { lang:
   const bookings = data?.bookings.filter(b => !professionalView || b.consultation_slots?.doctor_id === data.userId) ?? [];
   const threads = data?.threads.filter(t => !professionalView || t.doctor_id === data.userId) ?? [];
   const overview = professionalView && data?.isDoctor ? careOverview(threads, bookings, data.slots.filter(slot => slot.doctor_id === data.userId)) : null;
+  const patient = data && !professionalView && (threads.length > 0 || bookings.length > 0) ? careOverview(threads, bookings, []) : null;
+  const priorityThread = threads.find(item => item.has_unread) ?? threads[0];
   return (
     <div className="inner-container">
       <section className="workspace-card">
@@ -295,12 +297,22 @@ export default function CareWorkspace({ lang, doctorWorkspace = false }: { lang:
       </section>
       {data && (!doctorWorkspace || data.isDoctor) && (
         <>
+          {patient && <section className="workspace-card care-dashboard" aria-label={ka ? "ჩემი კონსულტაციები" : "My consultations"}>
+            <h2>{ka ? "ჩემი კონსულტაციები" : "My consultations"}</h2>
+            <div className="care-dashboard-grid">
+              {priorityThread && <div><a href="#care-inbox" onClick={() => {
+                if (busy || thread === priorityThread.id) return;
+                selected.current = priorityThread.id; setThread(priorityThread.id); setText("");
+              }}>{ka ? "მიმოწერის გახსნა" : "Open conversation"}</a><strong>{doctorName(priorityThread.doctor_id)}{patient.unread > 0 ? ` · ${patient.unread} ${ka ? "წაუკითხავი" : "unread"}` : ""}</strong></div>}
+              <div><a href="#care-visits">{ka ? "შემდეგი ვიზიტი" : "Next appointment"}</a><strong>{patient.nextVisit?.consultation_slots ? date(patient.nextVisit.consultation_slots.starts_at) : (ka ? "დაგეგმილი არ არის" : "None scheduled")}</strong></div>
+            </div>
+          </section>}
           {overview && <section className="workspace-card care-dashboard" aria-label={ka ? "ექიმის სამუშაო სივრცე" : "Doctor overview"}>
             <h2>{ka ? "სამუშაო მიმოხილვა" : "Work overview"}</h2>
             <div className="care-dashboard-grid">
               <div><Link href="#care-inbox">{ka ? "წაუკითხავი საუბრები" : "Unread conversations"}</Link><strong>{overview.unread}</strong></div>
-              <div><Link href="#care-visits">{ka ? "უახლოესი ვიზიტი" : "Next appointment"}</Link><strong>{overview.nextVisit?.consultation_slots ? date(overview.nextVisit.consultation_slots.starts_at) : (ka ? "დაგეგმილი არ არის" : "None scheduled")}</strong></div>
-              <div><h3>{ka ? "თავისუფალი დროები" : "Open appointment times"}</h3>
+              <div><Link href="#care-visits">{ka ? "დღევანდელი ვიზიტები" : "Today's appointments"}</Link><strong>{overview.todayVisits.length}</strong>{overview.nextVisit?.consultation_slots && <small>{ka ? "შემდეგი: " : "Next: "}{date(overview.nextVisit.consultation_slots.starts_at)}</small>}</div>
+              <div><h3>{ka ? "განრიგი" : "Schedule"}</h3>
                 {overview.openSlots.length > 0 ? <ul>{overview.openSlots.slice(0, 3).map(slot => <li key={slot.starts_at}>{date(slot.starts_at)}</li>)}</ul> : <p>{ka ? "თავისუფალი დრო არ არის." : "No open times."}</p>}
                 {overview.openSlots.length > 3 && <details><summary>{ka ? "სხვა დროები" : "More times"}</summary><ul>{overview.openSlots.slice(3).map(slot => <li key={slot.starts_at}>{date(slot.starts_at)}</li>)}</ul></details>}
               </div>

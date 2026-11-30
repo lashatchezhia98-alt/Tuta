@@ -1,11 +1,12 @@
-import { normalizePost, validPost, validTopic } from "../mobile/src/community.mjs";
+import { normalizePost, validPost } from "../mobile/src/community.mjs";
+import { validTopicId } from "../mobile/src/community-topics.mjs";
 
 export const OFFICIAL_POST_PHOTO_MAX = 3 * 1024 * 1024;
 
 export function officialPostInput(form: FormData) {
   const text = form.get("body");
   const topic = form.get("topic");
-  if (typeof text !== "string" || !validPost(text) || typeof topic !== "string" || !validTopic(topic)) return null;
+  if (typeof text !== "string" || !validPost(text) || typeof topic !== "string" || !validTopicId(topic)) return null;
   return { body: normalizePost(text), topic };
 }
 

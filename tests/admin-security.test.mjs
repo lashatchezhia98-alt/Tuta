@@ -18,7 +18,9 @@ test('official community posts use the regular topic and body limits and ignore 
   form.set('topic', 'wellbeing');
   form.set('display_name', 'Different author');
   assert.deepEqual(officialPostInput(form), { body: 'გამარჯობა, ეს თუთაა!', topic: 'wellbeing' });
-  form.set('topic', 'invalid');
+  form.set('topic', 'topic_12345678-1234-4234-8234-123456789abc');
+  assert.equal(officialPostInput(form)?.topic, 'topic_12345678-1234-4234-8234-123456789abc');
+  form.set('topic', 'invalid/path');
   assert.equal(officialPostInput(form), null);
   form.set('topic', 'cycle');
   for (const body of [' ', 'ა'.repeat(2001), 'a '.repeat(201)]) {

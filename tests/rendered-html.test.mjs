@@ -106,7 +106,9 @@ test("Premium compares both tiers and mobile navigation keeps services in the bu
   assert.equal([...nav.matchAll(/class="mobile-app-tab(?: |")/g)].length, 4);
   assert.doesNotMatch(nav, /href="\/app\/features"/);
   assert.match(nav, /href="\/app\/dashboard"[^]*href="\/community"[^]*href="\/market"[^]*href="\/app\/settings"/);
-  assert.equal([...nav.matchAll(/class="mobile-app-tab-label"/g)].length, 3);
+  assert.equal([...nav.matchAll(/class="mobile-app-tab-label"/g)].length, 4);
+  assert.match(nav, /class="mobile-app-tab-label">საზოგადოება/);
+  assert.match(nav, /fill="#7653A4"/);
 });
 
 test("Tuta brand points to the start on web and in the native header", async () => {

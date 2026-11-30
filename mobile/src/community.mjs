@@ -1,3 +1,5 @@
+import { defaultCommunityTopics } from "./community-topics.mjs";
+
 export function normalizePost(text) {
   return text.trim().normalize('NFC');
 }
@@ -12,7 +14,7 @@ export function validPost(text) {
   return body.length > 0 && body.length <= 2000 && postWordCount(body) <= 200;
 }
 
-export const POST_TOPICS = ['cycle', 'symptoms', 'wellbeing', 'nutrition', 'pregnancy', 'questions'];
+export const POST_TOPICS = defaultCommunityTopics.map(topic => topic.id);
 export const communityVisibilityCopy = {
   members: ["პოსტს მხოლოდ შესული წევრები ნახავენ.", "Only signed-in members can see this post."],
   anonymous: ["წევრებს შენი სახელი არ გამოუჩნდებათ.", "Your name will be hidden from other members."],

@@ -474,6 +474,8 @@ export function CareScreen({
   const allowed =
     feature.status === "enabled" && Boolean(resource.data?.premium);
   const overview = isDoctor && resource.data ? careOverview(threads, bookings, resource.data.slots.filter(slot => slot.doctor_id === session.user.id)) : null;
+  const patient = resource.data && !isDoctor && (threads.length > 0 || bookings.length > 0) ? careOverview(threads, bookings, []) : null;
+  const priorityThread = threads.find(item => item.has_unread) ?? threads[0];
   const sendDisabled = busy || !text.trim() || feature.status !== "enabled" ||
     (!resource.data?.premium && !isDoctor);
   return (
@@ -488,14 +490,23 @@ export function CareScreen({
           : "Not an emergency service. Doctors cannot automatically view your journal."}
       </T>
       <ResourceStatus {...resource} lang={lang} />
+      {patient && section === "doctors" && <View style={[s.card, { gap: 8 }]}>
+        <T weight="bold" style={{ fontSize: 20 }}>{ka ? "ჩემი კონსულტაციები" : "My consultations"}</T>
+        {priorityThread && <CTA light title={`${ka ? "მიმოწერის გახსნა" : "Open conversation"} · ${name(priorityThread.doctor_id)}${patient.unread > 0 ? ` (${patient.unread})` : ""}`} onPress={() => {
+          setSection("messages"); setThread(priorityThread.id); setText("");
+        }}/>}
+        <T weight="bold">{ka ? "შემდეგი ვიზიტი" : "Next appointment"}</T>
+        {patient.nextVisit?.consultation_slots ? <CTA light title={date(patient.nextVisit.consultation_slots.starts_at)} onPress={() => setSection("bookings")}/>
+          : <T>{ka ? "დაგეგმილი არ არის" : "None scheduled"}</T>}
+      </View>}
       {overview && <View style={[s.card, { gap: 8 }]}>
         <T weight="bold" style={{ fontSize: 20 }}>{ka ? "სამუშაო მიმოხილვა" : "Work overview"}</T>
         <CTA light title={ka ? `წაუკითხავი საუბრები · ${overview.unread}` : `Unread conversations · ${overview.unread}`} onPress={() => setSection("messages")}/>
-        <T weight="bold">{ka ? "უახლოესი ვიზიტი" : "Next appointment"}</T>
-        <T>{overview.nextVisit?.consultation_slots ? date(overview.nextVisit.consultation_slots.starts_at) : (ka ? "დაგეგმილი არ არის" : "None scheduled")}</T>
+        <CTA light title={ka ? `დღევანდელი ვიზიტები · ${overview.todayVisits.length}` : `Today's appointments · ${overview.todayVisits.length}`} onPress={() => setSection("bookings")}/>
+        {overview.nextVisit?.consultation_slots && <T>{ka ? "შემდეგი: " : "Next: "}{date(overview.nextVisit.consultation_slots.starts_at)}</T>}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: showSchedule }}
           style={{ minHeight: 44, justifyContent: "center" }} onPress={() => setShowSchedule(value => !value)}>
-          <T weight="bold">{ka ? `თავისუფალი დროები · ${overview.openSlots.length}` : `Open appointment times · ${overview.openSlots.length}`}</T>
+          <T weight="bold">{ka ? `განრიგი · ${overview.openSlots.length} თავისუფალი დრო` : `Schedule · ${overview.openSlots.length} open times`}</T>
         </Pressable>
         {showSchedule && overview.openSlots.map((slot, i) => <T key={`${slot.starts_at}:${i}`}>{date(slot.starts_at)}</T>)}
       </View>}

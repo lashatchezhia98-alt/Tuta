@@ -21,7 +21,7 @@ const groups: Group[] = [
   ] },
   { id: "shortcuts", label: { ka: "სწრაფი წვდომა", en: "Quick links" }, entries: [
     { tab: "cycle", href: "/app/dashboard", icon: "periodMoon", label: { ka: "პერიოდი", en: "Period" }, copy: "nav.period", feature: "period" },
-    { tab: "home", href: "/community", icon: "communityStars", label: { ka: "საზოგადოება", en: "Community" }, feature: "community" },
+    { tab: "home", href: "/community", icon: "communityMoons", label: { ka: "საზოგადოება", en: "Community" }, feature: "community" },
     { tab: "market", href: "/market", icon: "market", label: { ka: "მარკეტი", en: "Market" }, copy: "nav.market", feature: "market" },
     { tab: "profile", href: "/app/settings", icon: "profile", label: { ka: "პროფილი", en: "Profile" }, copy: "nav.profile", membersOnly: true },
     { tab: "orders", href: "/market/orders", icon: "report", label: { ka: "ჩემი შეკვეთები", en: "My orders" }, copy: "nav.orders", membersOnly: true },

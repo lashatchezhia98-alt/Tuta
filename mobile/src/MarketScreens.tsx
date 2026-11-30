@@ -28,7 +28,8 @@ import {
 } from "./market-model.mjs";
 import { applyCartPayment, cartOrderPath, cartStateKey, decodeCart, matchingCartOrder, pendingCartOrders, replaceCartRows, trackCartOrder } from "./cart-payments.mjs";
 import type { Lang, Tab } from "./types";
-import { fulfillmentLabels, paymentLabels } from "./market-orders";
+import { fulfillmentLabels, paymentLabels, paymentTone } from "./market-orders";
+import { activityTones } from "./activity.mjs";
 type Row = { id: string; quantity: number };
 type CartState = ReturnType<typeof decodeCart>;
 type Product = {
@@ -567,11 +568,6 @@ export function CartScreen({
         />
       ) : (
         <View style={[s.card, { gap: 16 }]}>
-          <T weight="bold" style={{ fontSize: 23 }}>
-            {ka ? "ჯამი: " : "Total: "}
-            {((total + deliveryFeeTetri) / 100).toFixed(2)} ₾
-          </T>
-          <T>{ka ? "მიტანის საკომისიო: " : "Delivery fee: "}{(deliveryFeeTetri / 100).toFixed(2)} ₾</T>
           {!session && (
             <T>
               {ka
@@ -612,6 +608,8 @@ export function CartScreen({
               ? "მხოლოდ სატესტო გადახდა. საბოლოო ფასი და ხელმისაწვდომობა სერვერზე მოწმდება. მისამართი და პინი მოწყობილობაზე არ ინახება."
               : "Test checkout only. The server verifies the final price and availability. Address and pin are not stored on your device."}
           </T>
+          <T>{ka ? "მიტანის საკომისიო: " : "Delivery fee: "}{(deliveryFeeTetri / 100).toFixed(2)} ₾</T>
+          <T weight="bold" accessibilityLiveRegion="polite" style={{ fontSize: 20 }}>{ka ? "ჯამი: " : "Total: "}{((total + deliveryFeeTetri) / 100).toFixed(2)} ₾</T>
           <CTA
             disabled={
               busy ||
@@ -620,7 +618,7 @@ export function CartScreen({
               resource.loading ||
               lines.some(row => cartStockIssue(row.product, row.quantity) !== null)
             }
-            title={ka ? "სატესტო გადახდა" : "Test checkout"}
+            title={`${ka ? "სატესტო გადახდა" : "Test checkout"} · ${((total + deliveryFeeTetri) / 100).toFixed(2)} ₾`}
             onPress={() => void checkout()}
           />
         </View>
@@ -674,7 +672,7 @@ export function OrdersScreen({
           <T selectable style={s.muted}>
             {order.order_id}
           </T>
-          <T>
+          <T weight="bold" accessibilityLiveRegion="polite" style={{ color: activityTones[paymentTone(order.status)].color }}>
             {ka ? "გადახდა: " : "Payment: "}
             {paymentLabels[order.status]?.[ka ? 0 : 1] || order.status}
           </T>

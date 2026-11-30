@@ -12,9 +12,10 @@ import { SiteCopyText } from "@/components/site-copy-provider";
 import { burgerLanguage, burgerMenuGroups } from "@/mobile/src/burger-menu";
 import { activityBadgeText } from "@/mobile/src/activity.mjs";
 import { useActivityCount } from "@/lib/use-activity-count";
+import CommunityMark from "@/components/community-mark";
 
 const icons = { book: BookOpen, services: Grid2X2, care: Stethoscope,
-  spark: Sparkles, periodMoon: Moon, communityStars: Sparkles, market: Store,
+  spark: Sparkles, periodMoon: Moon, communityMoons: CommunityMark, market: Store,
   profile: UserRound, report: FileText, moon: Moon, lock: LockKeyhole, terms: FileText };
 const desktopLinks = [
   ["/app/dashboard", "nav.period", "period"],

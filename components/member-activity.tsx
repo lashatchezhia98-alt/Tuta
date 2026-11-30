@@ -142,6 +142,7 @@ function ActivityInbox({ owner, lang }: { owner: string; lang: Lang }) {
             <Link href={href} onClick={() => { if (!item.read_at) void update(undefined, undefined, item.id); }}>{ka ? geo : en}</Link>
             {!item.read_at && <span className="activity-dot" role="img" aria-label={ka ? "წაუკითხავი" : "Unread"}/>}
           </div>
+          <small className="activity-status-text" style={{ color: tone.color }}>{tone.label[ka ? 0 : 1]}{!item.read_at ? (ka ? " · წაუკითხავი" : " · Unread") : ""}</small>
           <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString(ka ? "ka-GE" : "en-GB")}</time>
         </article>;
       })}

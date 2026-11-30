@@ -22,12 +22,12 @@ import {
   isOfficialCommunityPost,
   memberDisplayName,
   normalizePost,
-  POST_TOPICS,
   postWordCount,
   validComment,
   validPost,
-  validTopic,
 } from "./community.mjs";
+import { communityTopicsPath, defaultCommunityTopics, selectableTopics, topicLabel, type CommunityTopic } from "./community-topics.mjs";
+import { useResource } from "./useResource";
 import { supabase } from "./supabase";
 import type { Lang } from "./types";
 
@@ -77,14 +77,6 @@ const apiUrl = process.env.EXPO_PUBLIC_TUTA_API_URL?.trim().replace(/\/$/, "");
 const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim() || "";
 // Enable only after the production block endpoint and its migration are live.
 const memberBlockingEnabled = process.env.EXPO_PUBLIC_TUTA_COMMUNITY_BLOCKING === "1";
-const topicLabels: Record<string, [string, string]> = {
-  cycle: ["ციკლი", "Cycle"],
-  symptoms: ["სიმპტომები", "Symptoms"],
-  wellbeing: ["კეთილდღეობა", "Wellbeing"],
-  nutrition: ["კვება", "Nutrition"],
-  pregnancy: ["ორსულობა", "Pregnancy"],
-  questions: ["კითხვები", "Questions"],
-};
 
 function friendlyDate(value: string, lang: Lang) {
   try {
@@ -127,11 +119,16 @@ export function CommunityFeed({
   const [pulling, setPulling] = useState(false);
   const feedRequest = useRef(0);
   const feedBusy = useRef(false);
-  const [topicFilter, setTopicFilter] = useState("");
+  const [selectedTopicFilter, setTopicFilter] = useState("");
   const [showTopicFilter, setShowTopicFilter] = useState(false);
   const [ownedPostIds, setOwnedPostIds] = useState<string[]>([]);
   const [topic, setTopic] = useState(""),
     [editingId, setEditingId] = useState<string | null>(null);
+  const topicResource = useResource<{ topics: CommunityTopic[] }>(communityTopicsPath, undefined, 60_000);
+  const catalog = topicResource.data?.topics ?? defaultCommunityTopics;
+  const filterTopics = selectableTopics(catalog, undefined).map(row => row.id);
+  const topicFilter = filterTopics.includes(selectedTopicFilter) ? selectedTopicFilter : "";
+  const composerTopics = selectableTopics(catalog, posts.find(post => post.id === editingId)?.topic).map(row => row.id);
   const [now, setNow] = useState(() => Date.now());
   const [writing, setWriting] = useState(false),
     [body, setBody] = useState(""),
@@ -506,7 +503,7 @@ export function CommunityFeed({
       );
       return;
     }
-    if (!validTopic(topic)) {
+    if (!composerTopics.includes(topic)) {
       setComposerError(
         t("აირჩიე პოსტის თემა.", "Choose a topic for your post."),
       );
@@ -851,7 +848,7 @@ export function CommunityFeed({
             {t("რას ეხება პოსტი?", "What is this post about?")}
           </T>
           <View style={[s.wrap, { marginBottom: 15 }]}>
-            {POST_TOPICS.map((key) => (
+            {composerTopics.map((key) => (
               <Pressable
                 key={key}
                 accessibilityRole="button"
@@ -863,7 +860,7 @@ export function CommunityFeed({
                 ]}
               >
                 <T weight={topic === key ? "bold" : "regular"}>
-                  {t(...topicLabels[key])}
+                  {topicLabel(catalog, key, lang)}
                 </T>
               </Pressable>
             ))}
@@ -967,7 +964,7 @@ export function CommunityFeed({
                   ? t("ცვლილებების შენახვა", "Save changes")
                   : t("გამოქვეყნება", "Publish post")
             }
-            disabled={posting || !validPost(body) || !validTopic(topic)}
+            disabled={posting || !validPost(body) || !composerTopics.includes(topic)}
             onPress={() => void publish()}
           />
         </View>
@@ -1006,12 +1003,12 @@ export function CommunityFeed({
           onPress={() => setShowTopicFilter(open => !open)}
           style={[s.chip, { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }]}>
           <T weight="bold">
-            {t("პოსტების თემები", "Post topics")}{topicFilter ? ` · ${t(...topicLabels[topicFilter])}` : ""} {showTopicFilter ? "▴" : "▾"}
+            {t("პოსტების თემები", "Post topics")}{topicFilter ? ` · ${topicLabel(catalog, topicFilter, lang)}` : ""} {showTopicFilter ? "▴" : "▾"}
           </T>
         </Pressable>
         {showTopicFilter ? <View style={s.wrap}>
-          {["", ...POST_TOPICS].map(key => <Chip key={key}
-            label={key ? t(...topicLabels[key]) : t("ყველა პოსტი", "All posts")}
+          {["", ...filterTopics].map(key => <Chip key={key}
+            label={key ? topicLabel(catalog, key, lang) : t("ყველა პოსტი", "All posts")}
             selected={topicFilter === key}
             onPress={() => {
               if (key === topicFilter) return;
@@ -1112,9 +1109,7 @@ export function CommunityFeed({
                 {doctor && !post.is_anonymous && <T style={{ color: "#624386", fontSize: 12 }}>✓ {communityVisibilityCopy.verified[ka ? 0 : 1]}</T>}
                 <T style={s.muted}>
                   {friendlyDate(post.created_at, lang)} ·{" "}
-                  {topicLabels[post.topic]
-                    ? t(...topicLabels[post.topic])
-                    : post.topic}
+                  {topicLabel(catalog, post.topic, lang)}
                 </T>
               </View>
               <Pressable

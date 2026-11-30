@@ -49,6 +49,16 @@ test("doctor overview shows unread threads, the next confirmed appointment, and 
   assert.deepEqual(overview.openSlots.map(s => s.starts_at), ["2026-12-10","2026-12-22"]);
 });
 
+test("today's confirmed visits include the whole Georgia calendar day and exclude cancelled visits", () => {
+  const day = starts_at => ({ status: "confirmed", consultation_slots: { starts_at } });
+  const beforeMidnight = day("2026-11-30T19:59:00Z");
+  const afterMidnight = day("2026-11-30T20:01:00Z");
+  const upcoming = day("2026-12-01T10:00:00Z");
+  const overview = careOverview([], [beforeMidnight, afterMidnight, upcoming, { ...upcoming, status: "cancelled" }], [], Date.parse("2026-11-30T20:03:00Z"));
+  assert.deepEqual(overview.todayVisits, [afterMidnight, upcoming]);
+  assert.equal(overview.nextVisit, upcoming);
+});
+
 test("cart hints distinguish invalid delivery fields, unavailable items and stock limits", () => {
   assert.deepEqual(deliveryFieldErrors("T", "123", ""), {recipient:true,phone:true,address:true});
   assert.deepEqual(deliveryFieldErrors("Test", "+995 (555) 010-101", "Test Street 12"), {recipient:false,phone:false,address:false});

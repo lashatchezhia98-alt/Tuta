@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import CommunityMark from "@/components/community-mark";
 
 type Language = "ka" | "en";
 
@@ -24,9 +25,9 @@ const tabs = [
 ];
 
 function TabIcon({ id }: { id: string }) {
+  if (id === "home") return <CommunityMark/>;
   return <svg viewBox="0 0 24 24" aria-hidden="true">
     {id === "cycle" ? <path fill="currentColor" d="M15.8 2.9a9.1 9.1 0 1 0 5.3 14.2A8.1 8.1 0 0 1 15.8 2.9ZM18.5 6.5c1 1.6 2.7 3.3 2.7 4.8a2.7 2.7 0 0 1-5.4 0c0-1.5 1.7-3.2 2.7-4.8Z" />
-      : id === "home" ? <path fill="currentColor" d="M11 5l1.8 4.2L17 11l-4.2 1.8L11 17l-1.8-4.2L5 11l4.2-1.8L11 5ZM4 1l.9 2.1L7 4l-2.1.9L4 7l-.9-2.1L1 4l2.1-.9L4 1ZM19 1l1.1 2.9L23 5l-2.9 1.1L19 9l-1.1-2.9L15 5l2.9-1.1L19 1ZM4 14l1 2.5L7.5 17.5l-2.5 1L4 21l-1-2.5-2.5-1 2.5-1L4 14ZM19 13l1.2 3.3L23.5 17.5l-3.3 1.2L19 22l-1.2-3.3-3.3-1.2 3.3-1.2L19 13ZM11 18l.7 1.8 1.8.7-1.8.7L11 23l-.7-1.8-1.8-.7 1.8-.7L11 18Z" />
       : <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" d={id === "market"
         ? "M3 4h18l-2 6H5ZM5 10v11h14V10M9 21v-7h6v7"
         : "M4 21v-3c0-6 16-6 16 0v3M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0"} />}
@@ -107,7 +108,7 @@ export default function MobileAppTabBar() {
             <span className="mobile-app-tab-icon">
               <TabIcon id={id} />
             </span>
-            {id !== "home" && <span className="mobile-app-tab-label">{language === "ka" ? ka : en}</span>}
+            <span className="mobile-app-tab-label">{language === "ka" ? ka : en}</span>
           </Link>
         );
       })}

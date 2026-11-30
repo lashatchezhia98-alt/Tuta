@@ -255,6 +255,7 @@ export function ActivityScreen({
               <T weight={item.read_at ? undefined : "bold"} style={{ flex: 1 }}>{t(event[0], event[1])}</T>
               {!item.read_at && <ActivityUnreadMark lang={lang}/>}
             </View>
+            <T style={{ color: activityTones[tone].color, fontSize: 12 }}>{activityTones[tone].label[ka ? 0 : 1]}{!item.read_at ? t(" · წაუკითხავი", " · Unread") : ""}</T>
             <T style={s.muted}>{new Date(item.created_at).toLocaleString(ka ? "ka-GE" : "en", { dateStyle: "medium", timeStyle: "short" })}</T>
           </Pressable>
         );

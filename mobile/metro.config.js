@@ -9,7 +9,7 @@ config.watchFolders = [...new Set([...(config.watchFolders ?? []), path.resolve(
 // No admin routes, cookies, arbitrary hosts, or secrets are exposed by this proxy.
 config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
   if (
-    !/^\/api\/(site-features|library|care|partners|market\/(products|orders|checkout)|payments\/flitt\/(status|checkout))([?]|$)/.test(
+    !/^\/api\/(site-features|library|care|partners|community\/topics|market\/(products|orders|checkout)|payments\/flitt\/(status|checkout))([?]|$)/.test(
       req.url || "",
     )
   )

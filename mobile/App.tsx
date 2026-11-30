@@ -977,9 +977,9 @@ function Shell() {
                         primaryTab(tab) === id && { backgroundColor: C.yellow },
                       ]}
                     >
-                      <Icon name={id === "home" ? "communityStars" : id === "cycle" ? "periodMoon" : id} />
+                      <Icon name={id === "home" ? "communityMoons" : id === "cycle" ? "periodMoon" : id} />
                     </View>
-                    {id !== "home" && <T
+                    <T
                       weight={primaryTab(tab) === id ? "bold" : "regular"}
                       style={{
                         fontSize: ka ? 11 : 12,
@@ -988,7 +988,7 @@ function Shell() {
                       }}
                     >
                       {t(geo, en)}
-                    </T>}
+                    </T>
                   </Pressable>
                 ))}
             </View>

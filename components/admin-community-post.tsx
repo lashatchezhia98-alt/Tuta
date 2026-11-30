@@ -3,13 +3,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import BrandMark from "@/components/brand-mark";
-import { POST_TOPICS, postWordCount, validPost } from "@/mobile/src/community.mjs";
+import { postWordCount, validPost } from "@/mobile/src/community.mjs";
+import { selectableTopics, type CommunityTopic } from "@/mobile/src/community-topics.mjs";
+import { useCommunityTopics } from "@/lib/use-community-topics";
+import AdminCommunityTopics from "@/components/admin-community-topics";
 import { OFFICIAL_POST_PHOTO_MAX } from "@/lib/official-community-post";
-
-const topics: Record<string, [string, string]> = {
-  cycle: ["ციკლი", "Cycle"], symptoms: ["სიმპტომები", "Symptoms"], wellbeing: ["კეთილდღეობა", "Wellbeing"],
-  nutrition: ["კვება", "Nutrition"], pregnancy: ["ორსულობა", "Pregnancy"], questions: ["კითხვები", "Questions"],
-};
 
 export default function AdminCommunityPost({ lang }: { lang: "ka" | "en" }) {
   const t = (ka: string, en: string) => lang === "ka" ? ka : en;
@@ -18,6 +16,9 @@ export default function AdminCommunityPost({ lang }: { lang: "ka" | "en" }) {
   const [error, setError] = useState("");
   const [published, setPublished] = useState("");
   const inFlight = useRef(false);
+  const publishedTopics = useCommunityTopics();
+  const [recentTopics, setRecentTopics] = useState<CommunityTopic[] | null>(null);
+  const catalog = recentTopics ?? publishedTopics;
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +61,7 @@ export default function AdminCommunityPost({ lang }: { lang: "ka" | "en" }) {
     <form className="ops-stack" onSubmit={publish}>
       <label>{t("თემა", "Topic")}<select name="topic" defaultValue="" disabled={busy} required>
         <option value="" disabled>{t("აირჩიე თემა", "Choose a topic")}</option>
-        {POST_TOPICS.map(topic => <option key={topic} value={topic}>{topics[topic][lang === "ka" ? 0 : 1]}</option>)}
+        {selectableTopics(catalog, undefined).map(topic => <option key={topic.id} value={topic.id}>{lang === "ka" ? topic.label_ka : topic.label_en}</option>)}
       </select></label>
       <label>{t("პოსტის ტექსტი", "Post text")}
         <textarea name="body" required rows={7} maxLength={2000} value={body} disabled={busy}
@@ -79,5 +80,6 @@ export default function AdminCommunityPost({ lang }: { lang: "ka" | "en" }) {
       {t("პოსტი გამოქვეყნდა.", "Post published.")}{" "}
       <Link className="underline" href={`/community?post=${encodeURIComponent(published)}`}>{t("პოსტის ნახვა", "View post")}</Link>
     </div>}
+    <AdminCommunityTopics lang={lang} topics={catalog} onChange={setRecentTopics}/>
   </div>;
 }

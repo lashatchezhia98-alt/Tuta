@@ -670,11 +670,6 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                   : "No pin selected. The map is an initial view, not your address. Choosing a pin is optional."}
               </p>
             )}
-            <div className="market-total">
-              <span><SiteCopyText id="market.total" lang={lang}/></span>
-              <strong>{((total + deliveryFeeTetri) / 100).toFixed(2)} ₾</strong>
-            </div>
-            <div className="market-total"><span>{ka ? "მიტანის საკომისიო" : "Delivery fee"}</span><strong>{(deliveryFeeTetri / 100).toFixed(2)} ₾</strong></div>
             <div className="market-delivery">
               <div>
                 <span className="inner-kicker">
@@ -750,6 +745,11 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                 </a>
               </p>
             )}
+            <div className="market-total"><span>{ka ? "მიტანის საკომისიო" : "Delivery fee"}</span><strong>{(deliveryFeeTetri / 100).toFixed(2)} ₾</strong></div>
+            <div className="market-total" aria-live="polite">
+              <span><SiteCopyText id="market.total" lang={lang}/></span>
+              <strong>{((total + deliveryFeeTetri) / 100).toFixed(2)} ₾</strong>
+            </div>
             <button
               type="button"
               className="market-pay-button"
@@ -762,7 +762,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                 ? ka
                   ? "გადასვლა…"
                   : "Opening checkout…"
-                : <SiteCopyText id="market.pay" lang={lang}/>}
+                : <><SiteCopyText id="market.pay" lang={lang}/> · {((total + deliveryFeeTetri) / 100).toFixed(2)} ₾</>}
             </button>
             <p className="market-test-note">
               <SiteCopyText id="market.testPaymentNote" lang={lang}/>

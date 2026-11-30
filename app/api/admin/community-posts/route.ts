@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { communityPhotoMime, OFFICIAL_POST_PHOTO_MAX, officialPostInput } from "@/lib/official-community-post";
+import { readCommunityTopicCatalog } from "@/lib/community-topic-catalog";
 import { ApiError, checked, dbClient, failure, requireAdminIdentity, requireFeature, result } from "@/lib/platform-server";
 
 async function uploadPhoto(photo: File) {
@@ -43,6 +44,8 @@ export async function POST(request: Request) {
     const form = await request.formData().catch(() => null);
     const entry = form && officialPostInput(form);
     if (!entry) throw new ApiError(400, "აირჩიე თემა და ჩაწერე მაქსიმუმ 200 სიტყვა (2 000 სიმბოლო).");
+    if (!(await readCommunityTopicCatalog(db)).some(topic => topic.id === entry.topic && topic.active))
+      throw new ApiError(400, "ეს თემა აღარ არის ხელმისაწვდომი. აირჩიე სხვა თემა.");
     const photo = form.get("photo");
     if (photo !== null && (!(photo instanceof File) || photo.size > OFFICIAL_POST_PHOTO_MAX))
       throw new ApiError(413, "ფოტო არ უნდა აღემატებოდეს 3 მბ-ს.");

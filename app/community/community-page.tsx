@@ -13,6 +13,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { useSiteFeatures, useSiteFeaturesStatus } from "@/lib/site-features";
 import HeaderActions from "@/components/header-actions";
 import BrandMark from "@/components/brand-mark";
+import { useCommunityTopics } from "@/lib/use-community-topics";
+import { selectableTopics, topicLabel } from "@/mobile/src/community-topics.mjs";
 
 type Lang = "ka" | "en";
 type Post = {
@@ -43,22 +45,6 @@ type Doctor = {
   first_name: string;
   last_name: string;
   photo_public_id: string | null;
-};
-const topics = [
-  "cycle",
-  "symptoms",
-  "wellbeing",
-  "nutrition",
-  "pregnancy",
-  "questions",
-] as const;
-const names: Record<string, [string, string]> = {
-  cycle: ["ციკლი", "Cycle"],
-  symptoms: ["სიმპტომები", "Symptoms"],
-  wellbeing: ["კეთილდღეობა", "Wellbeing"],
-  nutrition: ["კვება", "Nutrition"],
-  pregnancy: ["ორსულობა", "Pregnancy"],
-  questions: ["კითხვები", "Questions"],
 };
 const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "";
 const validId = (value: string | null) => value && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value) ? value : null;
@@ -118,7 +104,11 @@ export default function CommunityPage() {
   const [compose, setCompose] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [topic, setTopic] = useState("");
-  const [topicFilter, setTopicFilter] = useState<(typeof topics)[number] | "">("");
+  const [selectedTopicFilter, setTopicFilter] = useState("");
+  const catalog = useCommunityTopics();
+  const filterTopics = selectableTopics(catalog, undefined).map(row => row.id);
+  const topicFilter = filterTopics.includes(selectedTopicFilter) ? selectedTopicFilter : "";
+  const composerTopics = selectableTopics(catalog, posts.find(post => post.id === editing)?.topic).map(row => row.id);
   const [showTopicFilter, setShowTopicFilter] = useState(false);
   const feedRequest = useRef(0);
   const [body, setBody] = useState("");
@@ -498,7 +488,7 @@ export default function CommunityPage() {
       !client ||
       !session ||
       !validPost(body) ||
-      !topics.some((item) => item === topic)
+      !composerTopics.includes(topic)
     )
       return;
     if (editing) {
@@ -777,7 +767,7 @@ export default function CommunityPage() {
                     {<SiteCopyText id="feed.topic" lang={lang}/>}
                   </legend>
                   <div className="flex flex-wrap gap-2">
-                    {topics.map((key) => (
+                    {composerTopics.map((key) => (
                       <button
                         key={key}
                         type="button"
@@ -785,7 +775,7 @@ export default function CommunityPage() {
                         onClick={() => setTopic(key)}
                         className={`min-h-11 rounded-full border px-4 text-sm ${topic === key ? "bg-[#E3D8F1]" : "bg-white"}`}
                       >
-                        {t(...names[key])}
+                        {topicLabel(catalog, key, lang)}
                       </button>
                     ))}
                   </div>
@@ -870,7 +860,7 @@ export default function CommunityPage() {
                 <div className="mt-5 flex gap-3">
                   <button
                     type="button"
-                    disabled={busy || !topic || !validPost(body)}
+                    disabled={busy || !composerTopics.includes(topic) || !validPost(body)}
                     onClick={() => void save()}
                     className="min-h-11 rounded-full bg-[#1E1B2E] px-6 text-white disabled:opacity-50"
                   >
@@ -900,7 +890,7 @@ export default function CommunityPage() {
                 aria-expanded={showTopicFilter}
                 aria-controls="community-topic-filters"
                 onClick={() => setShowTopicFilter(open => !open)}>
-                {t("პოსტების თემები", "Post topics")}{topicFilter ? ` · ${t(...names[topicFilter])}` : ""} {showTopicFilter ? "▴" : "▾"}
+                {t("პოსტების თემები", "Post topics")}{topicFilter ? ` · ${topicLabel(catalog, topicFilter, lang)}` : ""} {showTopicFilter ? "▴" : "▾"}
               </button>}
               {focusedPost && <button type="button" className="min-h-11 px-2" onClick={() => {
                 window.history.replaceState(null, "", "/community");
@@ -912,7 +902,7 @@ export default function CommunityPage() {
             </div>
             {!focusedPost && <div id="community-topic-filters" hidden={!showTopicFilter}>
               <div role="group" aria-label={t("პოსტების გაფილტვრა", "Filter posts")} className="mb-4 flex flex-wrap gap-2">
-                {(["", ...topics] as const).map(key => <button key={key} type="button"
+                {["", ...filterTopics].map(key => <button key={key} type="button"
                   aria-pressed={topicFilter === key}
                   onClick={() => {
                     if (key !== topicFilter) {
@@ -922,7 +912,7 @@ export default function CommunityPage() {
                     }
                   }}
                   className={`min-h-11 rounded-full border border-[#D8CBE7] px-4 text-sm ${topicFilter === key ? "bg-[#E3D8F1] font-bold" : "bg-white"}`}>
-                  {key ? t(...names[key]) : t("ყველა პოსტი", "All posts")}
+                  {key ? topicLabel(catalog, key, lang) : t("ყველა პოსტი", "All posts")}
                 </button>)}
               </div>
             </div>}
@@ -1011,9 +1001,7 @@ export default function CommunityPage() {
                         </div>
                         <div className="mt-1 text-xs text-[#6F687D]">
                           {date(post.created_at)} ·{" "}
-                          {names[post.topic]
-                            ? t(...names[post.topic])
-                            : post.topic}
+                          {topicLabel(catalog, post.topic, lang)}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
