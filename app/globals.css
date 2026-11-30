@@ -115,6 +115,10 @@ footer{background:var(--ink);color:white}.footer-grid{display:grid;grid-template
 .admin-market-product p{margin:5px 0;color:var(--text-muted);font-size:12px;line-height:1.5}
 .admin-market-product small{font-size:11px;color:var(--text-muted)}
 .marketplace{padding:38px 0 100px}
+.market-catalog-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.market-catalog-heading h2{margin:0;font-size:20px;font-weight:750}
+.market-orders-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;font-weight:700;text-decoration:none}
+.market-orders-link:hover{background:#f2edf8}
 .market-filters{display:flex;gap:9px;overflow:auto;padding:4px 0 20px;scrollbar-width:thin}
 .market-filters button{min-height:44px;flex:none;padding:0 17px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .market-filters button.active{border-color:var(--ink);background:var(--ink);color:#fff}
@@ -142,7 +146,8 @@ footer{background:var(--ink);color:white}.footer-grid{display:grid;grid-template
 .market-checkout-heading h2{margin:0;font-size:25px}
 .market-checkout-heading>span{color:var(--text-muted);font-size:12px}
 .market-cart-lines{margin:22px 0;border-top:1px solid var(--line)}
-.market-cart-dock{position:fixed;z-index:95;bottom:24px;right:max(24px,calc((100vw - 1160px)/2));display:flex;align-items:center;justify-content:center;gap:12px;min-height:54px;padding:8px 18px;background:var(--ink);color:#fff;border-radius:17px;font-weight:800;box-shadow:0 7px 24px #1e1b2e44;text-decoration:none}
+.market-cart-dock{position:fixed;z-index:95;bottom:24px;right:max(24px,calc((100vw - 1160px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:8px 18px;background:var(--ink);color:#fff;border-radius:17px;font-weight:800;box-shadow:0 7px 24px #1e1b2e44;text-decoration:none}
+.market-cart-dock-label{display:inline-flex;align-items:center;gap:9px;min-width:0}
 .market-cart-count{display:inline-grid;place-items:center;min-width:28px;min-height:28px;padding:0 6px;margin-inline-start:6px;border-radius:999px;background:var(--yellow);color:var(--ink);font-weight:800}
 .market-checkout{scroll-margin-top:88px}
 .marketplace:has(.market-checkout:focus-within) .market-cart-dock{display:none}

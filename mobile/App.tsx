@@ -198,6 +198,7 @@ function Shell() {
   // React Native's innerViewRef type omits the null value used before mounting.
   const scrollContent = useRef<View>(null) as NonNullable<ScrollView["props"]["innerViewRef"]>;
   const communityFeed = useRef<CommunityFeedHandle>(null);
+  const [communitySection, setCommunitySection] = useState<"posts" | "articles">("posts");
   const refreshRequest = useRef(false);
   const [refreshingMember, setRefreshingMember] = useState<string | null>(null);
   const saving = useRef(false);
@@ -570,8 +571,10 @@ function Shell() {
     const content = scrollContent.current;
     if (content) ref.current?.measureLayout(content, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }));
   };
-  const canPullToRefresh = tab === "home" && !authMode && !!memberId
-    && activityTarget?.userId !== memberId && pageAllowed(tab, features.features);
+  const focusedCommunityPost = activityTarget && activityTarget.userId === memberId ? activityTarget : null;
+  const showCommunityArticles = features.features.library && communitySection === "articles" && !focusedCommunityPost;
+  const canPullToRefresh = tab === "home" && !showCommunityArticles && !authMode && !!memberId
+    && !focusedCommunityPost && pageAllowed(tab, features.features);
   const refreshCommunity = async () => {
     const feed = communityFeed.current;
     if (!canPullToRefresh || !feed || refreshRequest.current) return;
@@ -596,15 +599,29 @@ function Shell() {
     const props = { lang: data.lang, onNavigate: nav };
     if (tab === "home")
       return (
-        <CommunityFeed
-          ref={communityFeed}
-          key={activityTarget?.userId === memberId ? activityTarget?.postId : "feed"}
-          lang={data.lang}
-          session={session}
-          target={activityTarget && activityTarget.userId === memberId ? activityTarget : null}
-          onShowFeed={() => setActivityTarget(null)}
-          onSignIn={() => setAuthMode("login")}
-        />
+        <>
+          <View style={[s.content, { paddingBottom: 0 }]}>
+            <T style={[s.muted, { fontSize: 14 }]}>{t("თუთას საზოგადოება", "TUTA COMMUNITY")}</T>
+            <T weight="display" accessibilityRole="header" style={[s.title, { marginTop: 4, marginBottom: 7 }]}>
+              {t("ერთად, საკუთარ რიტმში.", "A space to share.")}
+            </T>
+            {!showCommunityArticles && session && !session.user.is_anonymous && <T style={s.muted}>{t(
+              "გაუზიარე გამოცდილება სხვებს. შენი ციკლის ჩანაწერები აქ არ გამოჩნდება.",
+              "Share your experience. Your private cycle entries never appear here.",
+            )}</T>}
+            {features.features.library && <View style={[s.wrap, { marginTop: 10 }]}>
+              <Chip label={t("პოსტები", "Posts")} selected={!showCommunityArticles} onPress={() => setCommunitySection("posts")}/>
+              <Chip label={t("სტატიები", "Articles")} selected={showCommunityArticles} onPress={() => { setActivityTarget(null); setCommunitySection("articles"); }}/>
+            </View>}
+          </View>
+          {/* Keeping the feed mounted preserves unfinished posts and filters when switching sections. */}
+          <View style={showCommunityArticles ? { display: "none" } : undefined} accessibilityElementsHidden={showCommunityArticles}
+            importantForAccessibility={showCommunityArticles ? "no-hide-descendants" : "auto"}>
+            <CommunityFeed ref={communityFeed} key={focusedCommunityPost?.postId ?? "feed"} lang={data.lang} session={session}
+              target={focusedCommunityPost} onShowFeed={() => { setActivityTarget(null); setCommunitySection("posts"); }} onSignIn={() => setAuthMode("login")}/>
+          </View>
+          {showCommunityArticles ? <LibraryScreen {...props} embedded/> : null}
+        </>
       );
     if (tab === "services") return <ServicesScreen {...props} />;
     if (["about", "privacy", "terms"].includes(tab))

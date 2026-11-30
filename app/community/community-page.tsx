@@ -7,6 +7,7 @@ import { doctorPhotoUrl } from "@/mobile/src/doctor-photo.mjs";
 import { canEditCommunityPost, communityAuthorInitials, communityVisibilityCopy, isOfficialCommunityPost } from "@/mobile/src/community.mjs";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { ImagePlus, X } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -47,6 +48,7 @@ type Doctor = {
   photo_public_id: string | null;
 };
 const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "";
+const CommunityLibrary = dynamic(() => import("@/components/library"));
 const validId = (value: string | null) => value && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value) ? value : null;
 const words = (value: string) =>
   value.trim().split(/\s+/u).filter(Boolean).length;
@@ -83,6 +85,8 @@ export default function CommunityPage() {
   const features = useSiteFeatures();
   const featureStatus = useSiteFeaturesStatus();
   const [lang, setLang] = useState<Lang>("ka");
+  const [communitySection, setCommunitySection] = useState<"posts" | "articles">("posts");
+  const showArticles = features.library && communitySection === "articles";
   const commentPlaceholder = useSiteCopyText("feed.commentPlaceholder", lang);
   const replyPlaceholder = useSiteCopyText("feed.replyPlaceholder", lang);
   const t = useCallback(
@@ -659,7 +663,32 @@ export default function CommunityPage() {
         <section className="community-mobile-heading" aria-labelledby="community-title">
           <p className="community-mobile-kicker">TUTA · COMMUNITY</p>
           <h1 id="community-title">{<SiteCopyText id="feed.title" lang={lang}/>}</h1>
-          <p className="community-mobile-intro">{<SiteCopyText id="feed.intro" lang={lang}/>}</p>
+          {!showArticles && <p className="community-mobile-intro"><SiteCopyText id="feed.intro" lang={lang}/></p>}
+        </section>
+        <aside className="h-fit rounded-3xl bg-[#E3D8F1] p-6">
+          <p className="text-xs font-bold uppercase tracking-widest">TUTA COMMUNITY</p>
+          <h1 className="mt-4 text-3xl font-semibold leading-tight"><SiteCopyText id="feed.title" lang={lang}/></h1>
+          {!showArticles && <p className="mt-4 text-sm leading-6 text-[#625B6D]"><SiteCopyText id="feed.intro" lang={lang}/></p>}
+          {isMember && !showArticles ? (
+            <button type="button" onClick={openNew} className="mt-6 min-h-11 w-full rounded-full bg-[#1E1B2E] px-5 text-white">
+              <SiteCopyText id="feed.write" lang={lang}/>
+            </button>
+          ) : null}
+        </aside>
+        <div className="min-w-0">
+        {features.library && (
+          <div role="group" aria-label={t("საზოგადოების სექციები", "Community sections")} className="mb-4 flex flex-wrap gap-2">
+            {([['posts', 'პოსტები', 'Posts'], ['articles', 'სტატიები', 'Articles']] as const).map(([section, ka, en]) => (
+              <button key={section} type="button" aria-pressed={section === (showArticles ? 'articles' : 'posts')}
+                onClick={() => setCommunitySection(section)} className="min-h-11 rounded-full border border-[#E6E2EC] bg-white px-5 font-semibold aria-pressed:border-[#806D9F] aria-pressed:bg-[#E3D8F1]">
+                {t(ka, en)}
+              </button>
+            ))}
+          </div>
+        )}
+        {showArticles ? <CommunityLibrary lang={lang} embedded/> : null}
+        <div hidden={showArticles}>
+        <div className="community-mobile-heading mb-4">
           {isMember ? (
             <button type="button" onClick={openNew} className="community-mobile-composer">
               <span className="community-mobile-avatar" aria-hidden="true">{nameOf(session?.user.user_metadata || {})[0]?.toUpperCase() || "T"}</span>
@@ -677,27 +706,7 @@ export default function CommunityPage() {
               </span>
             </Link>
           )}
-        </section>
-        <aside className="h-fit rounded-3xl bg-[#E3D8F1] p-6">
-          <p className="text-xs font-bold uppercase tracking-widest">
-            TUTA COMMUNITY
-          </p>
-          <h1 className="mt-4 text-3xl font-semibold leading-tight">
-            {<SiteCopyText id="feed.title" lang={lang}/>}
-          </h1>
-          <p className="mt-4 text-sm leading-6 text-[#625B6D]">
-            {<SiteCopyText id="feed.intro" lang={lang}/>}
-          </p>
-          {isMember ? (
-            <button
-              type="button"
-              onClick={openNew}
-              className="mt-6 min-h-11 w-full rounded-full bg-[#1E1B2E] px-5 text-white"
-            >
-              {<SiteCopyText id="feed.write" lang={lang}/>}
-            </button>
-          ) : null}
-        </aside>
+        </div>
         {!authReady ? (
           <section className="py-12 text-center">
             {t("იტვირთება…", "Loading…")}
@@ -1322,6 +1331,8 @@ export default function CommunityPage() {
             )}
           </section>
         )}
+        </div>
+        </div>
       </div>
     </main>
   );

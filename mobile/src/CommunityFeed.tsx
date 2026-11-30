@@ -693,17 +693,6 @@ export function CommunityFeed({
   if (!isMember)
     return (
       <View style={s.content}>
-        <View style={{ marginBottom: 17 }}>
-          <T style={[s.muted, { fontSize: 14 }]}>
-            {t("თუთას საზოგადოება", "TUTA COMMUNITY")}
-          </T>
-          <T
-            weight="display"
-            style={[s.title, { marginTop: 4, marginBottom: 7 }]}
-          >
-            {t("ერთად, საკუთარ რიტმში.", "A space to share.")}
-          </T>
-        </View>
         <View style={s.card}>
           <T weight="bold" style={{ fontSize: 21 }}>
             {t("შედი საზოგადოების სანახავად", "Sign in to view the community")}
@@ -724,24 +713,6 @@ export function CommunityFeed({
 
   return (
     <View style={s.content}>
-      <View style={{ marginBottom: 17 }}>
-        <T style={[s.muted, { fontSize: 14 }]}>
-          {t("თუთას საზოგადოება", "TUTA COMMUNITY")}
-        </T>
-        <T
-          weight="display"
-          style={[s.title, { marginTop: 4, marginBottom: 7 }]}
-        >
-          {t("ერთად, საკუთარ რიტმში.", "A space to share.")}
-        </T>
-        <T style={s.muted}>
-          {t(
-            "გაუზიარე გამოცდილება სხვებს. შენი ციკლის ჩანაწერები აქ არ გამოჩნდება.",
-            "Share your experience. Your private cycle entries never appear here.",
-          )}
-        </T>
-      </View>
-
       {target ? (
         <View style={s.card}>
           <Chip label={t("ყველა პოსტის ნახვა", "View all posts")} selected={false} onPress={onShowFeed} />

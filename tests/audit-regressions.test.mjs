@@ -6,6 +6,35 @@ import {renderToStaticMarkup} from 'react-dom/server';
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
+
+test('community switches to the existing article library without opening any post tools',()=>{
+ const slots=[]; let cursor=0,library=true;
+ const Library=()=>null;
+ const {default:CommunityPage}=sourceModule('app/community/community-page.tsx',{
+  react:{useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=value}]},useEffect(){},useEffectEvent:fn=>fn,useCallback:fn=>fn,useRef:current=>({current})},
+  'next/dynamic':()=>Library,
+  '@/lib/site-features':{useSiteFeatures:()=>({community:true,library}),useSiteFeaturesStatus:()=> 'ready'},
+  '@/lib/use-community-topics':{useCommunityTopics:()=>[]},
+  '@/components/site-copy-provider':{SiteCopyText:'copy',useSiteCopyText:()=>''},
+  '@/components/header-actions':()=>null,'@/components/brand-mark':()=>null,
+ });
+ const walk=tree=>!tree?.props?[]:[tree,...[tree.props.children].flat(Infinity).flatMap(walk)];
+ const render=()=>{cursor=0;return walk(CommunityPage())};
+ const select=(view,label)=>view.find(node=>node.type==='button'&&node.props.children===label);
+ let view=render();
+ assert.equal(select(view,'პოსტები').props['aria-pressed'],true);
+ assert.equal(view.find(node=>node.type===Library),undefined);
+ select(view,'სტატიები').props.onClick();
+ view=render();
+ assert.equal(select(view,'სტატიები').props['aria-pressed'],true);
+ assert.equal(view.find(node=>node.type===Library).props.embedded,true);
+ assert.ok(view.some(node=>node.props.hidden===true&&walk(node).some(child=>child.props.className==='community-mobile-composer')));
+ select(view,'პოსტები').props.onClick();
+ assert.equal(render().find(node=>node.type===Library),undefined);
+ library=false;
+ assert.equal(select(render(),'სტატიები'),undefined);
+});
+
 test('native cart opens with saved items before or without a matching catalog result',()=>{
  const changes=[];
  const cart={rows:[{id:'saved',quantity:1}],ready:true,change:(...args)=>changes.push(args)};

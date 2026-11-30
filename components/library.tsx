@@ -29,9 +29,11 @@ const blank = {
 export default function Library({
   lang,
   admin = false,
+  embedded = false,
 }: {
   lang: "ka" | "en";
   admin?: boolean;
+  embedded?: boolean;
 }) {
   const ka = lang === "ka";
   const [articles, setArticles] = useState<Article[]>([]),
@@ -108,7 +110,7 @@ export default function Library({
   return (
     <section className="workspace-card" id={admin ? "admin-library" : "content"}>
       <div className="workspace-row">
-        <h1>{admin ? (ka ? "ბლოგები" : "Library") : <SiteCopyText id="library.title" lang={lang}/>}</h1>
+        {embedded ? <h2>{ka ? "სტატიები" : "Articles"}</h2> : <h1>{admin ? (ka ? "ბლოგები" : "Library") : <SiteCopyText id="library.title" lang={lang}/>}</h1>}
         <button disabled={loading} onClick={() => void load()}>
           {ka ? "განახლება" : "Refresh"}
         </button>

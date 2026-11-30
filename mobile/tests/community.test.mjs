@@ -14,7 +14,7 @@ test('ordinary community authors show initials instead of a stored full name or 
 test('pull to refresh is scoped to the member feed and replaces pagination', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const feed = readFileSync(new URL('../src/CommunityFeed.tsx', import.meta.url), 'utf8');
-  assert.match(app, /canPullToRefresh = tab === "home" && !authMode && !!memberId\s+&& activityTarget\?\.userId !== memberId && pageAllowed/);
+  assert.match(app, /canPullToRefresh = tab === "home" && !showCommunityArticles && !authMode && !!memberId\s+&& !focusedCommunityPost && pageAllowed/);
   assert.match(app, /refreshControl=\{canPullToRefresh \?/);
   assert.match(app, /await feed\.refresh\(\);\s+\} finally \{\s+refreshRequest\.current = false;\s+setRefreshingMember\(null\)/);
   assert.match(feed, /refresh: \(\) => load\(false, true\)/);

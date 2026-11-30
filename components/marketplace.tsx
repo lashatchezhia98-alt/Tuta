@@ -5,6 +5,7 @@ import { SiteCopyText, useSiteCopyText } from "@/components/site-copy-provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
+import { ChevronRight, ReceiptText, ShoppingCart } from "lucide-react";
 import { cartStockCopy, cartStockIssue, changeCart, deliveryFieldCopy, deliveryFieldErrors } from "@/mobile/src/market-model.mjs";
 import { replaceCartRows, trackCartOrder } from "@/mobile/src/cart-payments.mjs";
 import { readBrowserCart, subscribeBrowserCart, updateBrowserCart, useBrowserCartPayments } from "@/lib/browser-cart";
@@ -516,11 +517,14 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         </div>
       </section>
       <main className="marketplace inner-container">
-        <p>
-          <Link href="/market/orders">
+        <div className="market-catalog-heading">
+          <h2>{ka ? "პროდუქტები" : "Products"}</h2>
+          <Link href="/market/orders" className="market-orders-link">
+            <ReceiptText size={17} aria-hidden="true"/>
             <SiteCopyText id="market.orders" lang={lang}/>
+            <ChevronRight size={16} aria-hidden="true"/>
           </Link>
-        </p>
+        </div>
         <section
           aria-label={ka ? "პროდუქტის ფილტრები" : "Product filters"}
           className="market-filters"
@@ -601,8 +605,8 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         {cartCount > 0 && (
           <>
           <a className="market-cart-dock" href="#cart">
-            <SiteCopyText id="market.cart" lang={lang}/>
-            <span className="market-cart-count" aria-live="polite">{cartCount}</span>
+            <span className="market-cart-dock-label"><ShoppingCart size={19} aria-hidden="true"/><SiteCopyText id="market.cart" lang={lang}/></span>
+            <span className="market-cart-count" aria-live="polite">{cartCount}<span className="sr-only"> {ka ? "პროდუქტი" : "items"}</span></span>
           </a>
           <section className="market-checkout" id="cart" tabIndex={-1}>
             <div className="market-checkout-heading">
@@ -611,7 +615,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                 <h2><SiteCopyText id="market.cart" lang={lang}/></h2>
               </div>
               <span>
-                {cart.reduce((sum, row) => sum + row.quantity, 0)}{" "}
+                {cartCount}{" "}
                 {ka ? "პროდუქტი" : "items"}
               </span>
             </div>

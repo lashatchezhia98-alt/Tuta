@@ -137,8 +137,8 @@ export function MarketCartDock({lang, onOpen}: {lang: Lang; onOpen: () => void})
   const count = rows.reduce((sum, row) => sum + row.quantity, 0);
   if (!count) return null;
   return <View style={{padding: 10, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line}}>
-    <Pressable accessibilityRole="button" onPress={onOpen} style={s.cta}>
-      <T weight="bold" style={{color:C.white,flex:1}}>{lang === "ka" ? "კალათის ნახვა" : "View cart"}</T>
+    <Pressable accessibilityRole="button" accessibilityLabel={lang === "ka" ? `კალათა, ${count} პროდუქტი` : `Cart, ${count} ${count === 1 ? 'item' : 'items'}`} onPress={onOpen} style={s.cta}>
+      <T weight="bold" style={{color:C.white,flex:1}}>{lang === "ka" ? "კალათა" : "Cart"}</T>
       <T accessibilityLiveRegion="polite" weight="bold" style={{backgroundColor:C.yellow,borderRadius:16,paddingHorizontal:10,paddingVertical:4}}>{count}</T>
     </Pressable>
   </View>;
@@ -196,7 +196,7 @@ function Gallery({ product }: { product: Product }) {
     </View>
   );
 }
-export function MarketScreen({ lang }: Nav) {
+export function MarketScreen({ lang, onNavigate }: Nav) {
   const ka = lang === "ka",
     resource = useResource<{ products: Product[] }>("/api/market/products"),
     cart = useCart();
@@ -208,6 +208,10 @@ export function MarketScreen({ lang }: Nav) {
       <T weight="display" style={s.title}>
         {ka ? "მარკეტი" : "Market"}
       </T>
+      <View style={[s.topBar, { flexWrap: "wrap" }]}>
+        <T accessibilityRole="header" weight="bold" style={{ fontSize: 20 }}>{ka ? "პროდუქტები" : "Products"}</T>
+        <Chip label={ka ? "ჩემი შეკვეთები" : "My orders"} selected={false} onPress={() => onNavigate("orders")}/>
+      </View>
       <ResourceStatus {...resource} lang={lang} />
       <View style={[s.wrap, { marginBottom: 18 }]}>
         <Chip

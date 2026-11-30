@@ -113,7 +113,7 @@ export function ResourceStatus({
     </View>
   );
 }
-export function LibraryScreen({ lang, initialCategory = "" }: Nav & { initialCategory?: string }) {
+export function LibraryScreen({ lang, initialCategory = "", embedded = false }: Nav & { initialCategory?: string; embedded?: boolean }) {
   const ka = lang === "ka",
     resource = useResource<{
       articles: {
@@ -134,9 +134,9 @@ export function LibraryScreen({ lang, initialCategory = "" }: Nav & { initialCat
   const visibleArticles = filterLibrary(resource.data?.articles ?? [], category, query);
   return (
     <View style={s.content}>
-      <T weight="display" style={s.title}>
+      {!embedded && <T weight="display" style={s.title}>
         {ka ? "ბიბლიოთეკა" : "Health library"}
-      </T>
+      </T>}
       <ResourceStatus {...resource} lang={lang} />
       {article ? (
         <>

@@ -13,6 +13,28 @@ function* elements(value) {
 
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
 
+test("the native market has an order shortcut and one cart dock with the sum of quantities", () => {
+  const actions = [];
+  const cart = { rows: [{ id: "a", quantity: 2 }, { id: "b", quantity: 1 }] };
+  const { MarketScreen, MarketCartDock } = sourceModule("mobile/src/MarketScreens.tsx", {
+    react: { createContext: () => ({}), useContext: () => cart, useState: value => [value, () => {}] },
+    "react-native": { View: "RNView", Pressable: "Pressable" },
+    "@react-native-async-storage/async-storage": {}, "expo-location": {},
+    "./ui": { T: "RNText", CTA: "CTA", Chip: "Chip", C: {}, s: {} },
+    "./api": {}, "./open-payment-checkout": {}, "./ServiceScreens": { ResourceStatus: "ResourceStatus" },
+    "./useResource": { useResource: () => ({ data: { products: [] } }) },
+  });
+  const page = [...elements(MarketScreen({ lang: "en", onNavigate: tab => actions.push(tab) }))];
+  page.find(node => node.type === "Chip" && node.props.label === "My orders").props.onPress();
+  const dock = () => MarketCartDock({ lang: "en", onOpen: () => actions.push("cart") });
+  const open = [...elements(dock())].find(node => node.type === "Pressable");
+  assert.equal(open.props.accessibilityLabel, "Cart, 3 items");
+  open.props.onPress();
+  assert.deepEqual(actions, ["orders", "cart"]);
+  cart.rows = [];
+  assert.equal(dock(), null);
+});
+
 test("chat publishes slow responses, refreshes after sending, and ignores a previous conversation", async t => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const state = [];
