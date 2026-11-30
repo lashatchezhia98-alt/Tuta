@@ -994,7 +994,12 @@ export default function CommunityPage() {
                             post.author_initials,
                           )}
                           {isOfficialCommunityPost(post) ? (
-                            <span className="community-doctor-badge">{t("ოფიციალური", "Official")}</span>
+                            <span className="community-page-verified-badge" role="img" aria-label={t("დადასტურებული გვერდი", "Verified page")}>
+                              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                <circle cx="8" cy="8" r="8" fill="#1877F2" />
+                                <path d="m4.1 8.2 2.5 2.4 5.3-5.1" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+                              </svg>
+                            </span>
                           ) : !post.is_anonymous &&
                           post.public_author_id &&
                           doctors[post.public_author_id] ? (

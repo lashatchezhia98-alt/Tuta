@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
 import type { Session } from "@supabase/supabase-js";
 import { Icon } from "./Art";
@@ -1097,11 +1098,18 @@ export function CommunityFeed({
                 )}
               </View>
               <View style={{ flex: 1 }}>
-                <T weight="bold" accessibilityLabel={doctor && !post.is_anonymous ? `${name}, ${t("დადასტურებული ექიმი", "Verified doctor")}` : name}>
-                  {name}
-                </T>
+                <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5 }}>
+                  <T weight="bold" accessibilityLabel={official ? `${name}, ${t("დადასტურებული გვერდი", "Verified page")}` : doctor && !post.is_anonymous ? `${name}, ${t("დადასტურებული ექიმი", "Verified doctor")}` : name}>
+                    {name}
+                  </T>
+                  {official && (
+                    <Svg width={16} height={16} viewBox="0 0 16 16" accessible={false}>
+                      <Circle cx={8} cy={8} r={8} fill="#1877F2" />
+                      <Path d="m4.1 8.2 2.5 2.4 5.3-5.1" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  )}
+                </View>
                 {doctor && !post.is_anonymous && <T style={{ color: "#624386", fontSize: 12 }}>✓ {communityVisibilityCopy.verified[ka ? 0 : 1]}</T>}
-                {official && <T style={{ color: "#624386", fontSize: 12 }}>{t("ოფიციალური", "Official")}</T>}
                 <T style={s.muted}>
                   {friendlyDate(post.created_at, lang)} ·{" "}
                   {topicLabels[post.topic]
