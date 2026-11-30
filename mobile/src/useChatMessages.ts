@@ -14,19 +14,23 @@ type Page = ChatResponse & { receivedAt: number; scope: string };
 // Memory only: no localStorage, AsyncStorage, export, or offline chat archive.
 export function useChatMessages(
   scope: string,
-  load: () => Promise<ChatResponse>,
+  load: (signal: AbortSignal) => Promise<ChatResponse>,
 ) {
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
-  const sequence = useRef(0);
-  const refresh = useCallback(async () => {
-    if (!scope) return;
-    const turn = ++sequence.current;
+  const request = useRef<AbortController | null>(null);
+  const requestPage = useCallback(async (replace = false) => {
+    if (!scope || (request.current && !replace)) return;
+    const previous = request.current;
+    const controller = new AbortController();
+    request.current = controller;
+    previous?.abort();
     setLoading(true);
+    const timeout = setTimeout(() => controller.abort(), 20_000);
     try {
-      const response = await load();
-      if (turn !== sequence.current) return;
+      const response = await load(controller.signal);
+      if (request.current !== controller || controller.signal.aborted) return;
       setPage(
         pruneChatPage(
           { ...response, receivedAt: performance.now(), scope },
@@ -35,31 +39,41 @@ export function useChatMessages(
       );
       setError("");
     } catch (e) {
-      if (turn === sequence.current)
+      if (request.current === controller)
         setError(e instanceof Error ? e.message : "Connection unavailable");
     } finally {
-      if (turn === sequence.current) setLoading(false);
+      clearTimeout(timeout);
+      if (request.current === controller) {
+        request.current = null;
+        setLoading(false);
+      }
     }
   }, [scope, load]);
+  // After sending, fetch again even if an older snapshot is still in flight.
+  const refresh = useCallback(() => requestPage(true), [requestPage]);
   useEffect(() => {
-    const requests = sequence;
+    const activeRequest = request;
     const initial = setTimeout(() => {
       setPage(null);
       setError("");
-      void refresh();
+      if (scope) void requestPage();
+      else setLoading(false);
     }, 0);
+    if (!scope) return () => clearTimeout(initial);
     const expiry = setInterval(
       () => setPage((current) => pruneChatPage(current, performance.now())),
       1000,
     );
-    const poll = setInterval(() => void refresh(), 2500);
+    const poll = setInterval(() => void requestPage(), 2500);
     return () => {
-      requests.current++;
+      const pending = activeRequest.current;
+      activeRequest.current = null;
+      pending?.abort();
       clearTimeout(initial);
       clearInterval(expiry);
       clearInterval(poll);
     };
-  }, [refresh]);
+  }, [requestPage, scope]);
   const current: Page | null = page?.scope === scope ? page : null;
   return {
     data: current,

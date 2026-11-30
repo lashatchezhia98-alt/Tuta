@@ -136,7 +136,7 @@ function ProductGallery({ product, lang }: { product: Product; lang: Lang }) {
   );
 }
 
-function PinMap({
+export function PinMap({
   lang,
   pin,
   hasPin,
@@ -149,6 +149,11 @@ function PinMap({
 }) {
   const [error, setError] = useState("");
   const [locating, setLocating] = useState(false);
+  const locationRequest = useRef(0);
+  useEffect(() => {
+    const requests = locationRequest;
+    return () => { requests.current++; };
+  }, []);
   const centerPx = project(pin.latitude, pin.longitude);
   const centerTileX = Math.floor(centerPx.x / 256),
     centerTileY = Math.floor(centerPx.y / 256);
@@ -158,13 +163,19 @@ function PinMap({
     x: centerTileX + (i % 3) - 1,
     y: centerTileY + Math.floor(i / 3) - 1,
   }));
+  function choose(next: { latitude: number; longitude: number }) {
+    locationRequest.current++;
+    setLocating(false);
+    setError("");
+    onChange(next);
+  }
   function pick(event: React.MouseEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const next = unproject(
       centerPx.x + event.clientX - rect.left - rect.width / 2,
       centerPx.y + event.clientY - rect.top - rect.height / 2,
     );
-    onChange(next);
+    choose(next);
   }
   function pickWithKeyboard(event: React.KeyboardEvent<HTMLDivElement>) {
     const delta: Record<string, [number, number]> = {
@@ -176,12 +187,12 @@ function PinMap({
     if (delta[event.key]) {
       event.preventDefault();
       const [x, y] = delta[event.key];
-      onChange(unproject(centerPx.x + x, centerPx.y + y));
+      choose(unproject(centerPx.x + x, centerPx.y + y));
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    onChange(unproject(centerPx.x, centerPx.y));
+    choose(unproject(centerPx.x, centerPx.y));
   }
   function locate() {
     if (!navigator.geolocation) {
@@ -192,18 +203,20 @@ function PinMap({
       );
       return;
     }
+    const request = ++locationRequest.current;
     setError("");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setLocating(false);
+        if (request !== locationRequest.current) return;
         const next = {
           latitude: Number(position.coords.latitude.toFixed(6)),
           longitude: Number(position.coords.longitude.toFixed(6)),
         };
-        onChange(next);
+        choose(next);
       },
       () => {
+        if (request !== locationRequest.current) return;
         setLocating(false);
         setError(
           lang === "ka"

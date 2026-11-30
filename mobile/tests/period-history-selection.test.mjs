@@ -52,7 +52,19 @@ test("overlaps in history are merged without losing existing days, while an expl
   assert.deepEqual(periodsFromHistorySelection(selected, existing, "2026-10-18", today).periods, [
     { start: "2026-09-18", duration: 5 }, { start: "2026-10-20", duration: 4 },
   ]);
-  assert.equal(periodsFromHistorySelection(run("2026-09-18", 5), existing, "2026-10-18", today).periods.length, 2);
+});
+
+test("moving an edited period to disjoint dates replaces it without changing unrelated history", () => {
+  const untouched = { start: "2026-09-18", duration: 5 };
+  const old = { start: "2026-10-18", duration: 5 };
+  const moved = { start: "2026-11-11", duration: 2 };
+  const existing = [untouched, old];
+  const selected = run(moved.start, moved.duration);
+  const review = periodSelectionReview(selected, existing, old.start, today);
+  assert.deepEqual(review.entries, [moved]);
+  assert.deepEqual(review.periods, [untouched, moved]);
+  assert.deepEqual(periodSelectionReview(selected, existing, undefined, today).periods, [untouched, old, moved]);
+  assert.deepEqual(existing, [untouched, old]);
 });
 
 test("a subset does not shorten history or duplicate dates; an unsafe merge leaves all records unchanged", () => {

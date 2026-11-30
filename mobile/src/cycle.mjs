@@ -85,10 +85,9 @@ export function periodsFromHistorySelection(days, existing, editingStart, today 
         if (++last.duration > 10) return { error: 'selection' };
       } else runs.push({ start: day, duration: 1 });
     }
-    const edited = existing.find(p => p.start === editingStart);
     const intersects = (a, b) => a.start < addDays(b.start, b.duration) && b.start < addDays(a.start, a.duration);
-    const periods = edited && runs.some(run => intersects(run, edited))
-      ? existing.filter(p => p.start !== editingStart) : [...existing];
+    // An explicit edit replaces its original entry even when all dates move.
+    const periods = existing.filter(p => p.start !== editingStart);
     let start;
     for (const run of runs) {
       let merged = run;

@@ -605,7 +605,7 @@ export function OrdersScreen({
         recipient_name: string;
         items: { name: string; quantity: number; price_tetri: number }[];
       }[];
-      hasMore?: boolean;
+      hasMore: boolean;
     }>(`/api/market/orders?page=${page}`, session.user.id, 15000);
   return (
     <View style={s.content}>
@@ -655,8 +655,8 @@ export function OrdersScreen({
             label={ka ? "წინა" : "Previous"}
             onPress={() => setPage(page - 1)}
           />
-        )}{" "}
-        {(resource.data?.hasMore || resource.data?.orders.length === 20) && (
+        )}
+        {resource.data?.hasMore === true && !resource.loading && (
           <Chip
             selected={false}
             label={ka ? "შემდეგი" : "Next"}

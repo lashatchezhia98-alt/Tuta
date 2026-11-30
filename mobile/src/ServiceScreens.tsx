@@ -406,8 +406,9 @@ export function CareScreen({
   const activeConversation = section === "messages" && threads.some(t => t.id === thread);
   const chatScope = activeConversation ? `${session.user.id}:${thread}` : "";
   const loadMessages = useCallback(
-    () =>
+    (signal: AbortSignal) =>
       api<ChatResponse>("/api/care?thread=" + thread, {
+        signal,
         userId: session.user.id,
       }),
     [thread, session.user.id],

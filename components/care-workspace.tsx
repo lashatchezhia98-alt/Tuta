@@ -55,7 +55,7 @@ type State = {
   premium: boolean;
   isDoctor: boolean;
 };
-async function careRequest(path = "", body?: unknown) {
+async function careRequest(path = "", body?: unknown, signal?: AbortSignal) {
   const {
     data: { session },
   } = await getSupabaseBrowserClient().auth.getSession();
@@ -67,6 +67,7 @@ async function careRequest(path = "", body?: unknown) {
       "Content-Type": "application/json",
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    signal,
     cache: "no-store",
   });
   const data = await r.json();
@@ -172,11 +173,11 @@ export default function CareWorkspace({ lang, doctorWorkspace = false }: { lang:
       };
     }
   }, [load]);
-  const loadMessages = useCallback(async () => {
+  const loadMessages = useCallback(async (signal: AbortSignal) => {
     if (!thread) return { messages: [], serverNow: new Date().toISOString() };
     const epoch = authEpoch.current;
     try {
-      const r = await careRequest("?thread=" + thread);
+      const r = await careRequest("?thread=" + thread, undefined, signal);
       if (epoch === authEpoch.current && selected.current === thread) {
         return r;
       }
