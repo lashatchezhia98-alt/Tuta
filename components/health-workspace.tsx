@@ -10,9 +10,11 @@ import { useHealthState, type HealthData } from "@/app/use-health-state";
 import {
   addDays,
   calendarDateLabel,
+  calendarDatesLabel,
   calendarRangeLabel,
   periodCalendarLegend,
   periodCalendarModel,
+  periodDayHasMark,
   periodDayLabel,
   predictionDateKey,
   symptomPatterns,
@@ -272,6 +274,7 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const calendarSection = useRef<HTMLElement>(null);
+  const savingPeriod = useRef(false);
   const first = month + "-01";
   const offset = (new Date(first + "T12:00:00Z").getUTCDay() + 6) % 7;
   const dayCount = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
@@ -313,7 +316,8 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
     setMonth(date.toISOString().slice(0, 7));
   }
   async function saveDays() {
-    if (busy || !review?.periods || !review.start || data.pregnancy?.active) return;
+    if (savingPeriod.current || busy || !review?.periods || !review.start || data.pregnancy?.active) return;
+    savingPeriod.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -324,7 +328,7 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
       setMessage(t("პერიოდის ჩანაწერები შენახულია.", "Period entries saved."));
     } catch {
       setMessage(t("შენახვა ვერ მოხერხდა. მონიშვნები დარჩა — სცადე ხელახლა.", "Could not save. Your selection is preserved; try again."));
-    } finally { setBusy(false); }
+    } finally { savingPeriod.current = false; setBusy(false); }
   }
   async function removePeriod(start: string) {
     if (busy || !confirm(t("წაიშალოს ეს პერიოდი ყველა მოწყობილობაზე?", "Delete this period on all devices?"))) return;
@@ -379,7 +383,7 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
           const date = addDays(first, number - 1);
           const day = calendar.day(date);
           const marked = selectedDays.has(date);
-          const symbols = labels.filter(item => item.symbol && (item.key === "draft" ? marked : day[item.key as keyof typeof day] === true));
+          const symbols = labels.filter(item => item.symbol && periodDayHasMark(day, item.key, marked));
           return <button key={date} type="button" className={`day ${day.state}`} aria-current={day.today ? "date" : undefined}
             aria-label={periodDayLabel(day, date, ka, marked)}
             aria-pressed={draft ? marked : visibleDay === date}
@@ -404,11 +408,15 @@ export function PeriodCalendar({ data, save, lang, birthDate }: Props) {
           <ul>{review.entries.map(period => <li key={period.start}>{formatPeriod(period)}</li>)}</ul>
         </div> : null}
         {selectionError && <p role="status">{selectionError}</p>}
+        {review && review.overlaps.length > 0 && <p role="status">
+          <strong>{t("უკვე ჩაწერილი დღეები:", "Days already recorded:")}</strong> {calendarDatesLabel(review.overlaps, ka)}.
+          {review.periods && <> {t("ეს დღეები დარჩება და აღარ გაორმაგდება.", "These days will be kept without duplicates.")}</>}
+        </p>}
         <div className="workspace-row">
           <button type="button" className="period-primary" disabled={busy || !review?.periods} onClick={() => void saveDays()}>
             {busy ? t("ინახება…", "Saving…") : t("შენახვა", "Save")}
           </button>
-          <button type="button" disabled={busy} onClick={() => { setDraft(null); setMessage(""); }}>{t("გაუქმება", "Cancel")}</button>
+          <button type="button" disabled={busy} onClick={() => { setDraft(null); setMessage(""); }}>{!history.length && !draft.days.length ? t("მოგვიანებით", "Later") : t("გაუქმება", "Cancel")}</button>
         </div>
       </div> : visibleDay && selectedInfo ? <div className="period-day-detail" aria-live="polite">
         <h3>{calendarDateLabel(visibleDay, ka, true)}</h3>

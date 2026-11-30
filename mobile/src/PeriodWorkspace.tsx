@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import type { RefObject } from "react";
 import {
-  addDays, calendarDateLabel, calendarRangeLabel, cycleAt, dateKey, periodCalendarLegend,
+  addDays, calendarDateLabel, calendarDatesLabel, calendarRangeLabel, cycleAt, dateKey, periodCalendarLegend,
   periodCalendarModel, periodSelectionReview, selectPeriodDay,
 } from "./cycle.mjs";
 import { CycleEducation } from "./CycleSupport";
@@ -80,6 +80,8 @@ export function PeriodWorkspace({ data, save, initialDate, summary, openLog, ope
         setShowManage(false);
         setMessage(t("პერიოდის ჩანაწერები შენახულია.", "Period entries saved."));
       } else setMessage(t("შენახვა ვერ მოხერხდა. მონიშვნები დარჩა — სცადე ხელახლა.", "Could not save. Your selection is preserved; try again."));
+    } catch {
+      setMessage(t("შენახვა ვერ მოხერხდა. მონიშვნები დარჩა — სცადე ხელახლა.", "Could not save. Your selection is preserved; try again."));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -117,17 +119,17 @@ export function PeriodWorkspace({ data, save, initialDate, summary, openLog, ope
         {current && phase ? <T>
           <T weight="bold">{t(`ციკლის დღე: ${current.day}`, `Cycle day: ${current.day}`)}</T>
           {phase !== "unknown" && ` · ${t("სავარაუდო ფაზა:", "Estimated phase:")} ${phases[phase][ka ? 0 : 1]}`}
-        </T> : <T>{t("მონიშნე პერიოდის დღეები, რომ ციკლის შეჯამება აქ გამოჩნდეს.", "Log period days to see your cycle summary here.")}</T>}
+        </T> : <T>{t("მონიშნე ბოლო პერიოდის დღეები. თუ თარიღები არ გახსოვს, შეგიძლია მოგვიანებით ჩაწერო.", "Log the days of your last period. If you don’t remember the dates, you can do it later.")}</T>}
         {current && <View style={{ gap: 6, marginVertical: 4 }}>
           {([
             ["predicted", nextWindow, t("პროგნოზი შეჩერებულია", "Estimate paused")],
             ["fertile", nextFertileWindow, t("ჯერ არ არის ხელმისაწვდომი", "Not available yet")],
           ] as const).map(([kind, window, noEstimate]) => <View key={kind} style={{ backgroundColor: C.white, borderRadius: 12, padding: 10, gap: 2 }}>
-            <View style={[s.row, { gap: 6 }]}><CalendarKeyMark kind={kind}/><T style={{ flexShrink: 1 }}>{labels.find(item => item.key === kind)?.label}</T></View>
+            <View style={[s.row, { gap: 6 }]}><CalendarKeyMark kind={kind} symbol={labels.find(item => item.key === kind)?.symbol}/><T style={{ flexShrink: 1 }}>{labels.find(item => item.key === kind)?.label}</T></View>
             <T weight="bold">{window ? calendarRangeLabel(window.start, window.end, ka) : noEstimate}</T>
           </View>)}
         </View>}
-        <CTA title={t("პერიოდის მონიშვნა", "Log period")} onPress={() => beginMarking()} disabled={busy}/>
+        <CTA title={history.length ? t("პერიოდის ჩაწერა", "Log period") : t("ბოლო პერიოდის ჩაწერა", "Log last period")} onPress={() => beginMarking()} disabled={busy}/>
       </>}
     </View>
     <View ref={calendarRef} collapsable={false} style={[s.card, { paddingHorizontal: 10, gap: 8 }]}>
@@ -145,8 +147,12 @@ export function PeriodWorkspace({ data, save, initialDate, summary, openLog, ope
           {review.entries.map(period => <T key={period.start}>{formatPeriod(period)}</T>)}
         </View> : null}
         {review && !review.periods && <T accessibilityRole="alert">{t("თითო პერიოდი მაქსიმუმ 10 ზედიზედ დღეა. გადაამოწმე მონიშნული დღეები.", "Each period can have up to 10 consecutive days. Check the selected dates.")}</T>}
+        {review && review.overlaps.length > 0 && <T accessibilityLiveRegion="polite">
+          <T weight="bold">{t("უკვე ჩაწერილი დღეები:", "Days already recorded:")}</T>{" "}{calendarDatesLabel(review.overlaps, ka)}.
+          {review.periods && ` ${t("ეს დღეები დარჩება და აღარ გაორმაგდება.", "These days will be kept without duplicates.")}`}
+        </T>}
         <CTA disabled={busy || !review?.periods} title={busy ? t("ინახება…", "Saving…") : t("შენახვა", "Save")} onPress={() => void saveDays()}/>
-        <CTA light disabled={busy} title={t("გაუქმება", "Cancel")} onPress={() => { setDraft(null); setMessage(""); }}/>
+        <CTA light disabled={busy} title={!history.length && !draft.days.length ? t("მოგვიანებით", "Later") : t("გაუქმება", "Cancel")} onPress={() => { setDraft(null); setMessage(""); }}/>
       </View> : visibleDay && selectedInfo && <View style={{ borderTopWidth: 1, borderColor: C.line, marginTop: 6, paddingTop: 8, gap: 6 }}>
         <T weight="bold">{calendarDateLabel(visibleDay, ka, true)}</T>
         {labels.filter(({ key }) => selectedInfo.state === key || selectedInfo[key as keyof typeof selectedInfo] === true)

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { useSiteFeatures } from "@/lib/site-features";
 import { useChatMessages, useChatReceipts } from "@/mobile/src/useChatMessages";
-import { careOverview } from "@/mobile/src/care-presentation.mjs";
+import { careChatPrivacy, careOverview } from "@/mobile/src/care-presentation.mjs";
 function subscribeToCareVisibility(notify: () => void) {
   document.addEventListener("visibilitychange", notify);
   window.addEventListener("focus", notify);
@@ -365,7 +365,9 @@ export default function CareWorkspace({ lang, doctorWorkspace = false }: { lang:
                   </h2>
                   <strong>{d.specialty}</strong>
                   <p>{d.bio}</p>
+                  <p className="care-privacy-note" id={`chat-privacy-${d.user_id}`}>{careChatPrivacy(ka)}</p>
                   <button
+                    aria-describedby={`chat-privacy-${d.user_id}`}
                     disabled={busy || !data.premium || !enabled}
                     onClick={() =>
                       void action({ action: "start", id: d.user_id })
@@ -481,6 +483,7 @@ export default function CareWorkspace({ lang, doctorWorkspace = false }: { lang:
             </label>
             {thread && threads.some(t => t.id === thread) && (
               <>
+                <p className="care-privacy-note">{careChatPrivacy(ka, professionalView)}</p>
                 <p>
                   <SiteCopyText id="care.retention" lang={lang}/>
                 </p>

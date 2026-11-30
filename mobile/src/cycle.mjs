@@ -120,7 +120,22 @@ export function periodSelectionReview(days, existing, editingStart, today = pred
   const entries = result.periods?.filter(period =>
     Array.from({ length: period.duration }, (_, index) => addDays(period.start, index)).some(day => selected.has(day))
   ) ?? [];
-  return { ...result, entries };
+  const overlaps = [...selected].filter(day => existing.some(period =>
+    period.start !== editingStart && period.start <= day && day < addDays(period.start, period.duration)
+  )).sort();
+  return { ...result, entries, overlaps };
+}
+
+/** @param {string[]} dates @param {boolean} ka */
+export function calendarDatesLabel(dates, ka) {
+  /** @type {{start: string, end: string}[]} */
+  const ranges = [];
+  for (const date of [...new Set(dates)].sort()) {
+    const range = ranges.at(-1);
+    if (range && addDays(range.end, 1) === date) range.end = date;
+    else ranges.push({ start: date, end: date });
+  }
+  return ranges.map(({ start, end }) => calendarRangeLabel(start, end, ka, true)).join(', ');
 }
 
 export function calendarDateLabel(date, ka, year = false) {
@@ -261,8 +276,8 @@ export const calendarColors = { period: '#F8DCE6', predicted: '#A64065', fertile
 
 export function periodCalendarLegend(ka, marking = false) {
   return [
-    { key: 'period', label: ka ? 'ჩაწერილი პერიოდი' : 'Recorded period' },
-    { key: 'predicted', label: ka ? 'მოსალოდნელი პერიოდი' : 'Estimated period' },
+    { key: 'period', symbol: '▪', label: ka ? 'ჩაწერილი პერიოდი' : 'Recorded period' },
+    { key: 'predicted', symbol: '○', label: ka ? 'მოსალოდნელი პერიოდი' : 'Estimated period' },
     { key: 'fertile', label: ka ? 'სავარაუდო ნაყოფიერი დღეები' : 'Estimated fertile days' },
     { key: 'ovulation', symbol: '◆', label: ka ? 'სავარაუდო ოვულაცია' : 'Estimated ovulation' },
     { key: 'journal', symbol: '•', label: ka ? 'დღიურის ჩანაწერი' : 'Journal entry' },
@@ -274,9 +289,13 @@ export function periodCalendarLegend(ka, marking = false) {
 
 export function periodDayLabel(day, date, ka, marked = false) {
   const descriptions = periodCalendarLegend(ka, marked).filter(({ key }) =>
-    day.state === key || key === 'draft' || (key in day && day[key])
+    periodDayHasMark(day, key, marked)
   );
   return [date, ...descriptions.map(marker => marker.label)].join(', ');
+}
+
+export function periodDayHasMark(day, key, marked = false) {
+  return day.state === key || (key === 'draft' ? marked : day[key] === true);
 }
 
 export function calendarState(periods, fallback, date, asOf=dateKey(), pregnancyActive=false) {

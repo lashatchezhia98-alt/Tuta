@@ -364,6 +364,8 @@
 .order-payment-tag.is-success { color: #286345; background: #EAF5EE; }
 .order-payment-tag.is-error { color: #A12D47; background: #FCEAEC; }
 .order-payment-tag.is-action { color: #80520A; background: #FFF3D6; }
+.order-next-step { padding: 10px 12px; background: #f6f1fa; border-radius: 10px; }
+.care-privacy-note { color: #5c526e; font-size: .9rem; }
 .market-delivery [aria-invalid="true"] { border-color: #A12D47; }
 .care-dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
 .care-dashboard-grid > div { display: grid; align-content: start; gap: 7px; background: #F2ECFA; border-radius: 12px; padding: 12px; }

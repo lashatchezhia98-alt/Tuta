@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addDays, periodDaysBetween, periodsFromHistorySelection, periodSelectionReview, selectPeriodDay } from "../src/cycle.mjs";
+import { addDays, calendarDatesLabel, periodDaysBetween, periodsFromHistorySelection, periodSelectionReview, selectPeriodDay } from "../src/cycle.mjs";
 
 const today = "2026-11-18";
 const run = (start, count) => Array.from({ length: count }, (_, i) => addDays(start, i));
@@ -79,9 +79,22 @@ test("review lists the exact affected date ranges; independent history stays unt
   const selected = [...run("2026-09-29", 5), ...run("2026-10-20", 4)];
   const review = periodSelectionReview(selected, existing, undefined, today);
   assert.deepEqual(review.entries, [{ start: "2026-09-29", duration: 5 }, { start: "2026-10-18", duration: 6 }]);
+  assert.deepEqual(review.overlaps, run("2026-10-20", 3));
+  assert.equal(calendarDatesLabel(review.overlaps, false), "20 Oct – 22 Oct 2026");
   assert.deepEqual(review.periods, [existing[0], ...review.entries]);
   const explicitEdit = periodSelectionReview(selected, existing, "2026-10-18", today);
   assert.deepEqual(explicitEdit.entries.at(-1), { start: "2026-10-20", duration: 4 });
+  assert.deepEqual(explicitEdit.overlaps, []);
   assert.equal(existing[1].duration, 5);
   assert.equal(periodSelectionReview(run("2026-09-29", 11), existing, undefined, today).periods, undefined);
+});
+
+test("a too-long merge keeps the selected overlap visible without changing either set of dates", () => {
+  const existing = [{ start: "2026-10-18", duration: 7 }];
+  const selected = run("2026-10-24", 6);
+  const review = periodSelectionReview(selected, existing, undefined, today);
+  assert.equal(review.periods, undefined);
+  assert.deepEqual(review.overlaps, ["2026-10-24"]);
+  assert.deepEqual(selected, run("2026-10-24", 6));
+  assert.deepEqual(existing, [{ start: "2026-10-18", duration: 7 }]);
 });

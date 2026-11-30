@@ -1,14 +1,14 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "./Art";
-import { calendarColors, dateKey, monthLabel, periodCalendarLegend, periodCalendarModel, periodDayLabel } from "./cycle.mjs";
+import { calendarColors, dateKey, monthLabel, periodCalendarLegend, periodCalendarModel, periodDayHasMark, periodDayLabel } from "./cycle.mjs";
 import { C, T, s } from "./ui";
 
 type Calendar = ReturnType<typeof periodCalendarModel>;
 
 export function CalendarKeyMark({ kind, symbol }: { kind: string; symbol?: string }) {
   return <View style={marks.key} accessible={false}>
-    {kind === "period" ? <View style={marks.periodSample} />
-      : kind === "predicted" ? <View style={marks.predictedSample} />
+    {kind === "period" ? <View style={marks.periodSample}><T style={marks.keySymbol}>{symbol}</T></View>
+      : kind === "predicted" ? <View style={marks.predictedSample}><T style={marks.keySymbol}>{symbol}</T></View>
       : kind === "fertile" ? <View style={marks.fertileSample} />
       : kind === "today" ? <View style={marks.todaySample} />
       : <T style={{ fontSize: 12, lineHeight: 16 }}>{symbol}</T>}
@@ -57,7 +57,7 @@ export function PeriodDaysPicker({ ka, calendar, month, setMonth, selected, days
         const marked = chosen.has(date);
         const active = days ? marked : selected === date;
         const disabled = busy || (!!days && date > calendar.today);
-        const symbols = legend.filter(item => item.symbol && (item.key === "draft" ? marked : day[item.key as keyof typeof day] === true));
+        const symbols = legend.filter(item => item.symbol && periodDayHasMark(day, item.key, marked));
         return <View key={date} style={s.cell}>
           <Pressable accessibilityRole="button" accessibilityLabel={periodDayLabel(day, date, ka, marked)}
             accessibilityState={{ selected: active, disabled }} disabled={disabled} onPress={() => onPressDay(date)}
@@ -95,8 +95,9 @@ const marks = StyleSheet.create({
   symbols: { position: "absolute", bottom: 6, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 1 },
   symbol: { fontSize: 9, lineHeight: 11 },
   key: { width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center" },
-  periodSample: { width: 14, height: 14, borderColor: calendarColors.predicted, borderWidth: 1, backgroundColor: calendarColors.period, borderRadius: 4 },
-  predictedSample: { width: 14, height: 14, borderColor: calendarColors.predicted, borderWidth: 2, borderStyle: "dashed", borderRadius: 4 },
+  keySymbol: { textAlign: "center", fontSize: 9, lineHeight: 10 },
+  periodSample: { width: 14, height: 14, justifyContent: "center", borderColor: calendarColors.predicted, borderWidth: 1, backgroundColor: calendarColors.period, borderRadius: 4 },
+  predictedSample: { width: 14, height: 14, justifyContent: "center", borderColor: calendarColors.predicted, borderWidth: 1, borderStyle: "dashed", borderRadius: 4 },
   fertileSample: { width: 15, height: 3, backgroundColor: calendarColors.fertile, borderRadius: 5 },
   todaySample: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.ink },
 });

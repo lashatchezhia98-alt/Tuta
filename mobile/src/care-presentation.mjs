@@ -1,5 +1,12 @@
 import { predictionDateKey } from "./cycle.mjs";
 
+/** @param {boolean} ka @param {boolean} doctor */
+export function careChatPrivacy(ka, doctor = false) {
+  return ka
+    ? `მიმოწერას მხოლოდ შენ და ${doctor ? "პაციენტი" : "ექიმი"} ხედავთ. შეტყობინებები გაგზავნიდან 48 საათში ჩატიდან იშლება.`
+    : `Only you and ${doctor ? "the patient" : "the doctor"} can see this conversation. Messages are removed from the chat 48 hours after sending.`;
+}
+
 /** @param {{ has_unread?: boolean }[]} threads
  * @param {{ status: string, consultation_slots?: { starts_at: string } | null }[]} bookings
  * @param {{ starts_at: string }[]} slots */

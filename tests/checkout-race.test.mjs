@@ -3,6 +3,46 @@ import assert from "node:assert/strict";
 import { sourceModule } from "./source-loader.mjs";
 import { createHash } from "node:crypto";
 
+test("the returned order is scoped to the signed-in account and is not paginated", async () => {
+  const owned = "tuta-market-12345678-1234-4234-8234-123456789abc";
+  const other = "tuta-market-12345678-1234-4234-8234-123456789abd";
+  const fixture = [{ user_id: "account", order_id: owned }, { user_id: "other", order_id: other }];
+  const calls = [];
+  class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+  const db = { from(table) {
+    assert.equal(table, "market_orders");
+    let rows = fixture;
+    const chain = { select: () => chain, order: () => chain, eq(key, value) {
+      rows = rows.filter(row => row[key] === value);
+      return chain;
+    }, range: async (start, end) => { calls.push([start, end]); return { data: rows.slice(start, end + 1) }; } };
+    return chain;
+  } };
+  const api = sourceModule("app/api/market/orders/route.ts", { "@/lib/platform-server": {
+    requireUser: async () => ({ db, user: { id: "account" } }), ApiError, checked: r => r.data,
+    result: data => Response.json(data), failure: e => Response.json({ error: e.message }, { status: e.status }),
+  } });
+  const get = order => api.GET(new Request(`https://tutahealth.ge/api/market/orders?page=4&order=${order}`));
+  assert.deepEqual((await (await get(owned)).json()).orders, [fixture[0]]);
+  assert.deepEqual((await (await get(other)).json()).orders, []);
+  assert.equal((await get("tuta-market-" + "-".repeat(36))).status, 400);
+  assert.deepEqual(calls, [[0, 0], [0, 0]]);
+});
+
+test("a return does not count as confirmation; orders explain the next step from the server state", () => {
+  const { orderPaymentNextStep, isPaymentUnconfirmed } = sourceModule("mobile/src/market-orders.ts");
+  const { marketOrderDetailsPath } = sourceModule("mobile/src/payment-return.mjs");
+  assert.equal(marketOrderDetailsPath("https://other.example"), "/market/orders");
+  for (const status of ["pending", "processing", "future_unknown"]) {
+    assert.equal(isPaymentUnconfirmed(status), true);
+    assert.match(orderPaymentNextStep(status, "new", false), /Don’t pay for this order again/);
+  }
+  assert.match(orderPaymentNextStep("approved", "new", false), /Payment is confirmed/);
+  assert.match(orderPaymentNextStep("approved", "delivered", false), /has been delivered/);
+  assert.match(orderPaymentNextStep("approved", "cancelled", false), /refund status is checked separately/);
+  for (const status of ["declined", "expired", "approved", "failed", "reversed"]) assert.equal(isPaymentUnconfirmed(status), false);
+});
+
 test("Premium and Market return the unsigned Flitt checkout URL without marking an order paid", async () => {
   const flitt = sourceModule("lib/flitt.ts");
   const productId = "12345678-1234-4234-8234-123456789abc";

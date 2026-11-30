@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { useChatMessages, useChatReceipts, type ChatResponse } from "./useChatMessages";
-import { careOverview } from "./care-presentation.mjs";
+import { careChatPrivacy, careOverview } from "./care-presentation.mjs";
 import { activityTones } from "./activity.mjs";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -608,6 +608,7 @@ export function CareScreen({
                       setDoctor(doctor === d.user_id ? "" : d.user_id)
                     }
                   />
+                  <T style={s.muted}>{careChatPrivacy(ka)}</T>
                   <CTA
                     disabled={!allowed || busy}
                     title={ka ? "ჩატის დაწყება" : "Start chat"}
@@ -750,9 +751,7 @@ export function CareScreen({
               <ResourceStatus {...messages} lang={lang} />
               {messages.data?.typing && <T>{isDoctor ? (ka ? "პაციენტი წერს…" : "Patient is typing…") : (ka ? "ექიმი წერს…" : "Doctor is typing…")}</T>}
               <T style={s.muted}>
-                {ka
-                  ? "შეტყობინებები გაგზავნიდან 48 საათში ავტომატურად იშლება. ჩატის არქივი არ ინახება."
-                  : "Messages are automatically deleted 48 hours after sending. No chat archive is kept."}
+                {careChatPrivacy(ka, isDoctor)}
               </T>
               {messages.data?.messages?.map((m) => (
                 <View

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, periodCalendarLegend, periodCalendarModel, periodDayLabel, predictionDateKey } from '../src/cycle.mjs';
+import { addDays, periodCalendarLegend, periodCalendarModel, periodDayHasMark, periodDayLabel, predictionDateKey } from '../src/cycle.mjs';
 
 const today = '2026-04-29';
 const periods = ['2026-01-10', '2026-02-07', '2026-03-07', '2026-04-04'].map(start => ({ start, duration: 5 }));
@@ -63,6 +63,10 @@ test('today, a saved journal entry and a not-yet-saved selection coexist', () =>
   const browsing = periodCalendarLegend(false);
   assert.equal(browsing.some(item => item.key === 'draft'), false);
   assert.deepEqual(periodCalendarLegend(false, true).find(item => item.key === 'draft').symbol, '✓');
+  assert.notEqual(browsing.find(item => item.key === 'period').symbol, browsing.find(item => item.key === 'predicted').symbol);
+  assert.equal(periodDayHasMark({ state: 'period' }, 'period'), true);
+  assert.equal(periodDayHasMark({ state: 'period' }, 'predicted'), false);
+  assert.equal(periodDayHasMark({ state: 'predicted' }, 'predicted'), true);
   assert.match(periodDayLabel(model.day(today), today, false, true), /Journal entry, Today, Selected, not yet saved/);
 });
 

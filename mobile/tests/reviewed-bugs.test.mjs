@@ -96,20 +96,26 @@ test("a late web geolocation response cannot replace a newer pointer or keyboard
   }
 });
 
-test("mobile orders only offer a next page when the server reports one", () => {
+test("mobile orders paginate only when necessary and show the focused payment’s next step", () => {
   const orders = Array.from({ length: 20 }, (_, i) => ({
     order_id: String(i), created_at: "2026-11-30T10:00:00Z", total_tetri: 100,
     status: "paid", fulfillment_status: "pending", items: [],
   }));
   let hasMore = false;
   let loadedPath;
+  let status = "pending";
+  const orderId = "tuta-market-12345678-1234-4234-8234-123456789abc";
   const { OrdersScreen } = sourceModule("mobile/src/MarketScreens.tsx", {
-    react: { createContext: () => ({}), useState: value => [value, () => {}] },
+    react: { createContext: () => ({}), useState: value => [typeof value === "function" ? value() : value, () => {}], useEffect() {} },
     "react-native": { View: "RNView" },
     "@react-native-async-storage/async-storage": {}, "expo-location": {},
     "./ui": { T: "RNText", CTA: "CTA", Chip: "Chip", s: {} },
     "./api": {}, "./open-payment-checkout": {}, "./ServiceScreens": { ResourceStatus: "ResourceStatus" },
-    "./useResource": { useResource: path => { loadedPath = path; return { data: { orders, hasMore }, loading: false }; } },
+    "./useResource": { useResource: path => {
+      loadedPath = path;
+      const visible = path.includes("?order=") ? [{ ...orders[0], order_id: orderId, order_number: 24, status, fulfillment_status: "new" }] : orders;
+      return { data: { orders: visible, hasMore: visible.length > 1 && hasMore }, loading: false };
+    } },
   });
   const render = (options = {}) => [...elements(OrdersScreen({ lang: "en", onNavigate() {}, session: { user: { id: "fixture" } }, ...options }))];
   const hasNext = tree => tree.some(node => node.type === "Chip" && node.props.label === "Next");
@@ -119,8 +125,14 @@ test("mobile orders only offer a next page when the server reports one", () => {
   hasMore = true;
   assert.equal(hasNext(render()), true);
   assert.equal(loadedPath, "/api/market/orders?page=0");
-  const orderId = "tuta-market-12345678-1234-4234-8234-123456789abc";
-  const returned = render({ orderId, onAllOrders() {} });
+  const detail = () => render({ orderId, onAllOrders() {} });
+  const returned = detail();
+  const content = tree => tree.filter(node => node.type === "RNText").map(node => [node.props.children].flat(Infinity).join("")).join("\n");
   assert.equal(loadedPath, `/api/market/orders?order=${orderId}`);
   assert.ok(returned.some(node => node.type === "Chip" && node.props.label === "All orders"));
+  assert.match(content(returned), /Order #24.*\n.*Total: 1\.00 ₾/);
+  assert.match(content(returned), /Don’t pay for this order again/);
+  assert.doesNotMatch(content(returned), /Payment is confirmed/);
+  status = "approved";
+  assert.match(content(detail()), /Payment is confirmed/);
 });

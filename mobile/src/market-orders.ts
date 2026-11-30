@@ -34,7 +34,29 @@ export const paymentLabels: Record<string, [string, string]> = {
   reversed: ["დაბრუნებული", "Reversed"],
   processing: ["დადასტურებას ველოდებით", "Waiting for confirmation"],
   created: ["დადასტურებას ველოდებით", "Waiting for confirmation"],
+  failed: ["გადახდა ვერ დასრულდა", "Payment did not complete"],
 };
+export const orderStatusPollMs = 5000;
+export const orderStatusPollLimitMs = 90_000;
+const finishedPayment = new Set(["approved", "declined", "expired", "reversed", "failed"]);
+export function isPaymentUnconfirmed(status: string) {
+  return !finishedPayment.has(status);
+}
+export function orderPaymentNextStep(status: string, fulfillment: string, ka: boolean) {
+  const t = (georgian: string, english: string) => ka ? georgian : english;
+  if (isPaymentUnconfirmed(status)) return t(
+    "გადახდის დადასტურებას ველოდებით. ამ შეკვეთაზე თანხა ხელახლა არ გადაიხადო.",
+    "We’re waiting for payment confirmation. Don’t pay for this order again.",
+  );
+  if (status === "approved") {
+    if (fulfillment === "delivered") return t("შეკვეთა მიწოდებულია.", "Your order has been delivered.");
+    if (fulfillment === "shipped") return t("შეკვეთა გზაშია. მიწოდების სტატუსს აქ ნახავ.", "Your order is on its way. Track delivery here.");
+    if (fulfillment === "cancelled") return t("მიწოდება გაუქმებულია. თანხის დაბრუნების სტატუსი ცალკე მოწმდება.", "Delivery was cancelled. The refund status is checked separately.");
+    return t("გადახდა დადასტურდა. მომზადებისა და მიწოდების სტატუსს აქ ნახავ.", "Payment is confirmed. Check this page for packing and delivery updates.");
+  }
+  if (status === "reversed") return t("გადახდა დაბრუნებულია. დამატებითი ინფორმაცია გადახდის პროვაიდერთან გადაამოწმე.", "Payment was reversed. Check with the payment provider for details.");
+  return t("გადახდა არ დადასტურდა. თუ თანხა ჩამოგეჭრა, ხელახლა გადახდამდე გადაამოწმე ბანკთან.", "Payment was not confirmed. If you were charged, check with your bank before trying again.");
+}
 export function paymentTone(status: string) {
   if (status === "approved") return "success";
   if (["declined", "expired", "reversed", "failed"].includes(status)) return "error";
@@ -42,7 +64,7 @@ export function paymentTone(status: string) {
 }
 export type MarketOrder = {
   order_id: string;
-  order_number?: number;
+  order_number?: number | null;
   recipient_phone?: string | null;
   delivery_fee_tetri?: number;
   created_at: string;

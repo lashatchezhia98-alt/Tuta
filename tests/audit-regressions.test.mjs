@@ -110,7 +110,10 @@ test('native calendar keeps month selections and the preview when saving fails',
  const render=()=>{cursor=0;return PeriodWorkspace({data,initialDate:'2026-11-20',summary:true,scrollToCalendar(){},save:async next=>{writes.push(next);if(fail)return false;data=next;return true}})};
  const picker=()=>nodes(render(),'picker')[0].props;
  const click=title=>nodes(render(),'cta').find(item=>item.props.title===title).props.onPress();
- click('Log period');
+ click('Log last period');
+ click('Later');
+ assert.equal(picker().days,undefined);
+ click('Log last period');
  picker().onPressDay('2026-11-10');
  picker().onPressDay('2026-11-12');
  picker().setMonth(new Date(2026,9,1));
@@ -126,6 +129,7 @@ test('native calendar keeps month selections and the preview when saving fails',
  assert.equal(picker().days,undefined);
  assert.deepEqual(writes[0],writes[1]);
  assert.deepEqual(data.periods,[{start:'2026-10-02',duration:4},{start:'2026-11-10',duration:3}]);
+ assert.ok(nodes(render(),'text').some(item=>item.props.children==='Period entries saved.'));
 });
 test('private sharing and pregnancy forms remount on account changes, not token refreshes',()=>{
  for(const file of ['partner-workspace','pregnancy-workspace']){

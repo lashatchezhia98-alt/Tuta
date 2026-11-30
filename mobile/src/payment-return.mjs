@@ -15,6 +15,10 @@ export function paymentReturnLink(kind, order) {
   return `${PAYMENT_RETURN_URL}/${kind === "market" ? "market" : "premium"}${validPaymentOrder(kind, order) ? `/${order}` : ""}`;
 }
 
+export function marketOrderDetailsPath(order) {
+  return validPaymentOrder("market", order) ? `/market/orders?order=${encodeURIComponent(order)}` : "/market/orders";
+}
+
 /** @returns {{tab: "orders" | "premium", orderId?: string} | null} */
 export function paymentReturnTarget(value) {
   if (typeof value !== "string" || !value.startsWith(`${PAYMENT_RETURN_URL}/`)) return null;

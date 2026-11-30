@@ -28,7 +28,8 @@ import {
 } from "./market-model.mjs";
 import { applyCartPayment, cartOrderPath, cartStateKey, decodeCart, matchingCartOrder, pendingCartOrders, replaceCartRows, trackCartOrder } from "./cart-payments.mjs";
 import type { Lang, Tab } from "./types";
-import { fulfillmentLabels, paymentLabels, paymentTone } from "./market-orders";
+import { fulfillmentLabels, isPaymentUnconfirmed, orderPaymentNextStep, orderStatusPollLimitMs, orderStatusPollMs, paymentLabels, paymentTone, type MarketOrder } from "./market-orders";
+import { paymentReturnLink, validPaymentOrder } from "./payment-return.mjs";
 import { activityTones } from "./activity.mjs";
 type Row = { id: string; quantity: number };
 type CartState = ReturnType<typeof decodeCart>;
@@ -493,6 +494,7 @@ export function CartScreen({
       const returned = await openPaymentCheckout(result.checkoutUrl);
       if (!alive.current) return;
       if (returned) onPaymentReturn(returned);
+      else if (validPaymentOrder("market", result.orderId)) onPaymentReturn(paymentReturnLink("market", result.orderId));
       else if (!checkoutInApp) onNavigate("orders");
     } catch (e) {
       if (alive.current) {
@@ -641,41 +643,41 @@ export function OrdersScreen({
   const ka = lang === "ka",
     [page, setPage] = useState(0),
     resource = useResource<{
-      orders: {
-        order_id: string;
-        created_at: string;
-        total_tetri: number;
-        status: string;
-        fulfillment_status: keyof typeof fulfillmentLabels;
-        mode: string;
-        address: string;
-        recipient_name: string;
-        items: { name: string; quantity: number; price_tetri: number }[];
-      }[];
+      orders: MarketOrder[];
       hasMore: boolean;
-    }>(orderId ? cartOrderPath(orderId) : `/api/market/orders?page=${page}`, session.user.id, orderId ? 5000 : 15000);
+    }>(orderId ? cartOrderPath(orderId) : `/api/market/orders?page=${page}`, session.user.id, orderId ? 0 : 15000);
+  const [openedAt] = useState(Date.now);
+  const { loading, refresh } = resource;
+  const payment = resource.data?.orders[0]?.status;
+  const checking = !!orderId && (!payment || isPaymentUnconfirmed(payment));
+  useEffect(() => {
+    if (!checking || loading || Date.now() - openedAt >= orderStatusPollLimitMs - orderStatusPollMs) return;
+    const timer = setTimeout(() => { if (AppState.currentState === "active") void refresh(); }, orderStatusPollMs);
+    return () => clearTimeout(timer);
+  }, [checking, loading, openedAt, refresh]);
   return (
     <View style={s.content}>
       <T weight="display" style={s.title}>
-        {ka ? "ჩემი შეკვეთები" : "My orders"}
+        {orderId ? (ka ? "შეკვეთის დეტალები" : "Order details") : (ka ? "ჩემი შეკვეთები" : "My orders")}
       </T>
-      <ResourceStatus {...resource} lang={lang} />
+      <ResourceStatus {...resource} loading={loading && !resource.data} lang={lang} />
       {orderId && onAllOrders ? <Chip selected={false} label={ka ? "ყველა შეკვეთა" : "All orders"} onPress={onAllOrders}/> : null}
       {resource.data?.orders.map((order) => (
         <View key={order.order_id} style={s.card}>
+          <T accessibilityRole="header" weight="bold" selectable>
+            {order.order_number != null ? `${ka ? "შეკვეთა" : "Order"} #${order.order_number}` : order.order_id}
+          </T>
           <T weight="bold">
             {new Date(order.created_at).toLocaleDateString(
               ka ? "ka-GE" : "en-GB",
             )}{" "}
-            · {(order.total_tetri / 100).toFixed(2)} ₾
-          </T>
-          <T selectable style={s.muted}>
-            {order.order_id}
+            · {ka ? "ჯამი:" : "Total:"} {(order.total_tetri / 100).toFixed(2)} ₾
           </T>
           <T weight="bold" accessibilityLiveRegion="polite" style={{ color: activityTones[paymentTone(order.status)].color }}>
             {ka ? "გადახდა: " : "Payment: "}
-            {paymentLabels[order.status]?.[ka ? 0 : 1] || order.status}
+            {paymentLabels[order.status]?.[ka ? 0 : 1] || paymentLabels.pending[ka ? 0 : 1]}
           </T>
+          {orderId && <T accessibilityLiveRegion="polite" style={{ marginTop: 6 }}>{orderPaymentNextStep(order.status, order.fulfillment_status, ka)}</T>}
           <T>
             {ka ? "მიწოდება: " : "Delivery: "}
             {fulfillmentLabels[order.fulfillment_status]?.[ka ? 0 : 1] ||
@@ -694,7 +696,7 @@ export function OrdersScreen({
         </View>
       ))}
       {resource.data && !resource.data.orders.length && (
-        <T>{orderId ? (ka ? "ეს შეკვეთა ვერ მოიძებნა." : "This order was not found.") : (ka ? "შეკვეთები ჯერ არ გაქვს." : "No orders yet.")}</T>
+        <T>{orderId ? (ka ? "შეკვეთა ამ ანგარიშზე ვერ მოიძებნა. გადაამოწმე ანგარიში და განაახლე სტატუსი." : "This order was not found for this account. Check your account and refresh the status.") : (ka ? "შეკვეთები ჯერ არ გაქვს." : "No orders yet.")}</T>
       )}
       <View style={s.wrap}>
         {page > 0 && (

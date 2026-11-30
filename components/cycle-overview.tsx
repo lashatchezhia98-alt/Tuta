@@ -36,15 +36,15 @@ export default function CycleOverview({ periods, cycleLength, lang, pregnancyAct
     </> : <>
       {current && phase ? <p><strong>{ka ? `ციკლის დღე: ${current.day}` : `Cycle day: ${current.day}`}</strong>
         {phase !== "unknown" && <> · {ka ? "სავარაუდო ფაზა:" : "Estimated phase:"} {phases[phase][ka ? 0 : 1]}</>}
-      </p> : <p>{ka ? "მონიშნე პერიოდის დღეები, რომ ციკლის შეჯამება აქ გამოჩნდეს." : "Log period days to see your cycle summary here."}</p>}
+      </p> : <p>{ka ? "მონიშნე ბოლო პერიოდის დღეები. თუ თარიღები არ გახსოვს, შეგიძლია მოგვიანებით ჩაწერო." : "Log the days of your last period. If you don’t remember the dates, you can do it later."}</p>}
       {(current || nextWindow) && <dl className="period-forecast">
-        <div><dt><CalendarKeyMark kind="predicted"/>{labels.find(item => item.key === "predicted")?.label}</dt>
+        <div><dt><CalendarKeyMark kind="predicted" symbol={labels.find(item => item.key === "predicted")?.symbol}/>{labels.find(item => item.key === "predicted")?.label}</dt>
           <dd>{nextWindow ? calendarRangeLabel(nextWindow.start, nextWindow.end, ka) : (ka ? "პროგნოზი შეჩერებულია" : "Estimate paused")}</dd></div>
         <div><dt><CalendarKeyMark kind="fertile"/>{labels.find(item => item.key === "fertile")?.label}</dt>
           <dd>{nextFertileWindow ? calendarRangeLabel(nextFertileWindow.start, nextFertileWindow.end, ka) : (ka ? "ჯერ არ არის ხელმისაწვდომი" : "Not available yet")}</dd></div>
       </dl>}
       {model.status === "overdue" && <p role="status"><SiteCopyText id="tracker.overdue" lang={lang}/></p>}
-      {onMark && <button type="button" className="period-primary" onClick={onMark}>{ka ? "პერიოდის მონიშვნა" : "Log period"}</button>}
+      {onMark && <button type="button" className="period-primary" onClick={onMark}>{periods.length ? (ka ? "პერიოდის ჩაწერა" : "Log period") : (ka ? "ბოლო პერიოდის ჩაწერა" : "Log last period")}</button>}
       {current && <details className="period-estimates"><summary>{ka ? "რას ნიშნავს ეს პროგნოზი?" : "How to read this estimate"}</summary>
         <p>{model.reliability === "limited"
           ? (ka ? `საწყისი შეფასება: ვიყენებთ შენს მითითებულ ${cycleLength} დღეს. პირადი საშუალოსთვის საჭიროა 3 დასრულებული ციკლი, ანუ 4 დაწყების თარიღი.` : `Initial estimate: using your chosen ${cycleLength} days. A personal average needs 3 completed cycles, meaning 4 start dates.`)
