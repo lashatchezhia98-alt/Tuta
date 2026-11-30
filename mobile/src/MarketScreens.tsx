@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Image,
+  AppState,
   Pressable,
   ScrollView,
   TextInput,
@@ -17,7 +18,6 @@ import { useResource } from "./useResource";
 import { ResourceStatus } from "./ServiceScreens";
 import {
   cartKey,
-  cleanCart,
   changeCart,
   project,
   unproject,
@@ -26,9 +26,11 @@ import {
   deliveryFieldCopy,
   deliveryFieldErrors,
 } from "./market-model.mjs";
+import { applyCartPayment, cartOrderPath, cartStateKey, decodeCart, matchingCartOrder, pendingCartOrders, replaceCartRows, trackCartOrder } from "./cart-payments.mjs";
 import type { Lang, Tab } from "./types";
 import { fulfillmentLabels, paymentLabels } from "./market-orders";
 type Row = { id: string; quantity: number };
+type CartState = ReturnType<typeof decodeCart>;
 type Product = {
   id: string;
   name: string;
@@ -43,18 +45,24 @@ type Cart = {
   rows: Row[];
   ready: boolean;
   change: (id: string, delta: number) => void;
-  clear: () => void;
+  update: (change: (state: CartState) => CartState) => Promise<void>;
+  read: () => CartState;
 };
 const CartContext = createContext<Cart | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [rows, setRows] = useState<Row[]>([]),
+  const [state, setState] = useState(() => decodeCart(null)),
     [ready, setReady] = useState(false);
+  const stored = useRef(state);
   const writes = useRef(Promise.resolve());
   useEffect(() => {
     let alive = true;
-    void AsyncStorage.getItem(cartKey)
+    void AsyncStorage.getItem(cartStateKey).then(raw => raw ?? AsyncStorage.getItem(cartKey))
       .then((raw) => {
-        if (alive) setRows(cleanCart(JSON.parse(raw || "[]")));
+        if (alive) {
+          const next = decodeCart(raw);
+          stored.current = next;
+          setState(next);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -64,22 +72,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, []);
-  useEffect(() => {
-    if (ready) {
-      const value = JSON.stringify(rows);
-      writes.current = writes.current
-        .catch(() => {})
-        .then(() => AsyncStorage.setItem(cartKey, value));
-    }
-  }, [rows, ready]);
+  const read = useCallback(() => stored.current, []);
+  const update = useCallback((change: (state: CartState) => CartState) => {
+    if (!ready) return Promise.resolve();
+    const next = change(stored.current);
+    if (next === stored.current) return writes.current;
+    stored.current = next;
+    setState(next);
+    writes.current = writes.current.then(() => AsyncStorage.setItem(cartStateKey, JSON.stringify(next))).catch(() => {});
+    return writes.current;
+  }, [ready]);
   return (
     <CartContext.Provider
       value={{
-        rows,
+        rows: state.rows,
         ready,
         change: (id, delta) =>
-          setRows((current) => changeCart(current, id, delta)),
-        clear: () => setRows([]),
+          void update(current => replaceCartRows(current, changeCart(current.rows, id, delta))),
+        read,
+        update,
       }}
     >
       {children}
@@ -90,6 +101,34 @@ export function useCart() {
   const value = useContext(CartContext);
   if (!value) throw Error("Cart provider missing");
   return value;
+}
+
+export function useCartPaymentSync(userId?: string) {
+  const { read, update, ready } = useCart();
+  useEffect(() => {
+    if (!ready || !userId) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function check(ownerId: string) {
+      if (checking || controller.signal.aborted || AppState.currentState === "background") return;
+      const orders = pendingCartOrders(read(), ownerId);
+      if (!orders.length) return;
+      checking = true;
+      try {
+        await Promise.all(orders.map(async orderId => {
+          try {
+            const result = await api(cartOrderPath(orderId), { userId: ownerId, signal: controller.signal });
+            const order = matchingCartOrder(result, orderId);
+            if (order && !controller.signal.aborted) await update(state => applyCartPayment(state, ownerId, order));
+          } catch { /* Retry after reconnecting. */ }
+        }));
+      } finally { checking = false; }
+    }
+    void check(userId);
+    const timer = setInterval(() => void check(userId), 5000);
+    const state = AppState.addEventListener("change", value => { if (value === "active") void check(userId); });
+    return () => { controller.abort(); clearInterval(timer); state.remove(); };
+  }, [read, ready, update, userId]);
 }
 export function MarketCartDock({lang, onOpen}: {lang: Lang; onOpen: () => void}) {
   const { rows } = useCart();
@@ -402,6 +441,7 @@ export function CartScreen({
     [message, setMessage] = useState("");
   const [checkDelivery, setCheckDelivery] = useState(false);
   const alive = useRef(true);
+  const openingCheckout = useRef(false);
   useEffect(
     () => () => {
       alive.current = false;
@@ -421,11 +461,13 @@ export function CartScreen({
   const fieldErrors = deliveryFieldErrors(recipientName, phone, address);
   const fieldError = (field: keyof typeof fieldErrors) => checkDelivery && fieldErrors[field];
   async function checkout() {
-    if (!session || busy) return;
+    if (!session || !cart.ready || openingCheckout.current) return;
     setCheckDelivery(true);
     if (Object.values(fieldErrors).some(Boolean) || lines.some(row => cartStockIssue(row.product, row.quantity))) return;
+    openingCheckout.current = true;
     setBusy(true);
     setMessage("");
+    const orderedRows = cart.rows;
     try {
       const result = await api("/api/market/checkout", {
         userId: session.user.id,
@@ -438,12 +480,14 @@ export function CartScreen({
           longitude: pin?.longitude ?? null,
           deliveryFeeTetri,
           expectedTotalTetri: total + deliveryFeeTetri,
-          items: cart.rows.map((row) => ({
+          items: orderedRows.map((row) => ({
             productId: row.id,
             quantity: row.quantity,
           })),
         },
       });
+      if (!alive.current) return;
+      await cart.update(state => trackCartOrder(state, session.user.id, result.orderId, orderedRows));
       if (!alive.current) return;
       const returned = await openPaymentCheckout(result.checkoutUrl);
       if (!alive.current) return;
@@ -455,6 +499,7 @@ export function CartScreen({
         void resource.refresh();
       }
     } finally {
+      openingCheckout.current = false;
       if (alive.current) setBusy(false);
     }
   }
@@ -488,7 +533,7 @@ export function CartScreen({
             <Chip
               label="−"
               selected={false}
-              onPress={() => cart.change(r.id, -1)}
+              onPress={() => { if (!openingCheckout.current) cart.change(r.id, -1); }}
             />
             <T accessibilityLiveRegion="polite">{r.quantity}</T>
             <Pressable
@@ -496,9 +541,9 @@ export function CartScreen({
               accessibilityLabel={
                 ka ? "რაოდენობის გაზრდა" : "Increase quantity"
               }
-              disabled={!canIncrease}
+              disabled={busy || !canIncrease}
               style={[s.chip, { opacity: canIncrease ? 1 : 0.4 }]}
-              onPress={() => { if (canIncrease) cart.change(r.id, 1); }}
+              onPress={() => { if (canIncrease && !openingCheckout.current) cart.change(r.id, 1); }}
             >
               <T>＋</T>
             </Pressable>
@@ -506,7 +551,8 @@ export function CartScreen({
           <Pressable
             accessibilityRole="button"
             style={{ minHeight: 44, justifyContent: "center" }}
-            onPress={() => cart.change(r.id, -r.quantity)}
+            disabled={busy}
+            onPress={() => { if (!openingCheckout.current) cart.change(r.id, -r.quantity); }}
           >
             <T style={{ color: "#92384B" }}>{ka ? "ამოღება" : "Remove"}</T>
           </Pressable>
@@ -569,6 +615,7 @@ export function CartScreen({
           <CTA
             disabled={
               busy ||
+              !cart.ready ||
               !session ||
               resource.loading ||
               lines.some(row => cartStockIssue(row.product, row.quantity) !== null)
@@ -590,7 +637,9 @@ export function OrdersScreen({
   lang,
   session,
   onNavigate,
-}: Nav & { session: Session }) {
+  orderId,
+  onAllOrders,
+}: Nav & { session: Session; orderId?: string; onAllOrders?: () => void }) {
   const ka = lang === "ka",
     [page, setPage] = useState(0),
     resource = useResource<{
@@ -606,13 +655,14 @@ export function OrdersScreen({
         items: { name: string; quantity: number; price_tetri: number }[];
       }[];
       hasMore: boolean;
-    }>(`/api/market/orders?page=${page}`, session.user.id, 15000);
+    }>(orderId ? cartOrderPath(orderId) : `/api/market/orders?page=${page}`, session.user.id, orderId ? 5000 : 15000);
   return (
     <View style={s.content}>
       <T weight="display" style={s.title}>
         {ka ? "ჩემი შეკვეთები" : "My orders"}
       </T>
       <ResourceStatus {...resource} lang={lang} />
+      {orderId && onAllOrders ? <Chip selected={false} label={ka ? "ყველა შეკვეთა" : "All orders"} onPress={onAllOrders}/> : null}
       {resource.data?.orders.map((order) => (
         <View key={order.order_id} style={s.card}>
           <T weight="bold">
@@ -646,7 +696,7 @@ export function OrdersScreen({
         </View>
       ))}
       {resource.data && !resource.data.orders.length && (
-        <T>{ka ? "შეკვეთები ჯერ არ გაქვს." : "No orders yet."}</T>
+        <T>{orderId ? (ka ? "ეს შეკვეთა ვერ მოიძებნა." : "This order was not found.") : (ka ? "შეკვეთები ჯერ არ გაქვს." : "No orders yet.")}</T>
       )}
       <View style={s.wrap}>
         {page > 0 && (

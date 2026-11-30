@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePaymentReturn, paymentReturnLink } from "../src/payment-return.mjs";
+import { parsePaymentReturn, paymentReturnLink, paymentReturnTarget } from "../src/payment-return.mjs";
 
 test("only fixed Tuta deep links can reopen Premium or Orders", () => {
   const uuid = "12345678-1234-4234-8234-123456789abc";
   assert.equal(parsePaymentReturn(paymentReturnLink("premium", `tuta-${uuid}`)), "premium");
   assert.equal(parsePaymentReturn(paymentReturnLink("market", `tuta-market-${uuid}`)), "orders");
+  assert.deepEqual(paymentReturnTarget(paymentReturnLink("market", `tuta-market-${uuid}`)), { tab: "orders", orderId: `tuta-market-${uuid}` });
   for (const url of [
     null,
     "https://tutahealth.ge/premium",

@@ -102,19 +102,25 @@ test("mobile orders only offer a next page when the server reports one", () => {
     status: "paid", fulfillment_status: "pending", items: [],
   }));
   let hasMore = false;
+  let loadedPath;
   const { OrdersScreen } = sourceModule("mobile/src/MarketScreens.tsx", {
     react: { createContext: () => ({}), useState: value => [value, () => {}] },
     "react-native": { View: "RNView" },
     "@react-native-async-storage/async-storage": {}, "expo-location": {},
     "./ui": { T: "RNText", CTA: "CTA", Chip: "Chip", s: {} },
     "./api": {}, "./open-payment-checkout": {}, "./ServiceScreens": { ResourceStatus: "ResourceStatus" },
-    "./useResource": { useResource: () => ({ data: { orders, hasMore }, loading: false }) },
+    "./useResource": { useResource: path => { loadedPath = path; return { data: { orders, hasMore }, loading: false }; } },
   });
-  const render = () => [...elements(OrdersScreen({ lang: "en", onNavigate() {}, session: { user: { id: "fixture" } } }))];
+  const render = (options = {}) => [...elements(OrdersScreen({ lang: "en", onNavigate() {}, session: { user: { id: "fixture" } }, ...options }))];
   const hasNext = tree => tree.some(node => node.type === "Chip" && node.props.label === "Next");
   const last = render();
   assert.equal(hasNext(last), false);
   assert.ok(!last.some(node => node.type === "RNView" && [node.props.children].flat(Infinity).some(child => typeof child === "string")));
   hasMore = true;
   assert.equal(hasNext(render()), true);
+  assert.equal(loadedPath, "/api/market/orders?page=0");
+  const orderId = "tuta-market-12345678-1234-4234-8234-123456789abc";
+  const returned = render({ orderId, onAllOrders() {} });
+  assert.equal(loadedPath, `/api/market/orders?order=${orderId}`);
+  assert.ok(returned.some(node => node.type === "Chip" && node.props.label === "All orders"));
 });

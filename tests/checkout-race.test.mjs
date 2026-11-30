@@ -57,7 +57,9 @@ test("Premium and Market return the unsigned Flitt checkout URL without marking 
         method: "POST", headers: { Authorization: "Bearer fixture" }, body: JSON.stringify(body),
       }));
       assert.equal(response.status, 200);
-      assert.equal((await response.json()).checkoutUrl, checkoutUrl);
+      const data = await response.json();
+      assert.equal(data.checkoutUrl, checkoutUrl);
+      if (path === "api/market/checkout") assert.equal(data.orderId, orders.at(-1).order_id);
     }
     assert.deepEqual(orders.map(({ table, status, mode }) => [table, status, mode]), [
       ["premium_payments", "pending", "test"], ["market_orders", "pending", "test"],
@@ -253,6 +255,7 @@ test("web checkout discards an old account response, including A → B → A", a
     account = "A",
     authChanged,
     complete,
+    checkoutRequests = 0,
     assigned = null;
   const react = {
     useState(initial) {
@@ -301,6 +304,7 @@ test("web checkout discards an old account response, including A → B → A", a
     path === "/api/market/products"
       ? { ok: true, json: async () => ({ products: [] }) }
       : new Promise((resolve) => {
+          checkoutRequests++;
           complete = () =>
             resolve({
               ok: true,
@@ -322,7 +326,7 @@ test("web checkout discards an old account response, including A → B → A", a
       return Component({ lang: "en" });
     };
     render();
-    cleanup = effects[0]();
+    cleanup = effects.at(-1)();
     await tick();
     states[3] = [{ product: { id: "test", price_tetri: 499 }, quantity: 1 }];
     states[4] = "Recipient A";
@@ -334,9 +338,12 @@ test("web checkout discards an old account response, including A → B → A", a
       if (node.props?.className === "market-pay-button") return node;
       return [node.props?.children].flat(Infinity).map(pay).find(Boolean);
     }
-    pay(render()).props.onClick();
+    const startCheckout = pay(render()).props.onClick;
+    startCheckout();
+    startCheckout();
     await tick();
     assert.equal(typeof complete, "function");
+    assert.equal(checkoutRequests, 1, "rapid double presses must not create two payment requests");
     account = "B";
     authChanged("SIGNED_IN", { user: { id: account } });
     account = "A";

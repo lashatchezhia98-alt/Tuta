@@ -5,7 +5,9 @@ import { SiteCopyText, useSiteCopyText } from "@/components/site-copy-provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
-import { cartStockCopy, cartStockIssue, deliveryFieldCopy, deliveryFieldErrors } from "@/mobile/src/market-model.mjs";
+import { cartStockCopy, cartStockIssue, changeCart, deliveryFieldCopy, deliveryFieldErrors } from "@/mobile/src/market-model.mjs";
+import { replaceCartRows, trackCartOrder } from "@/mobile/src/cart-payments.mjs";
+import { readBrowserCart, subscribeBrowserCart, updateBrowserCart, useBrowserCartPayments } from "@/lib/browser-cart";
 
 type Lang = "ka" | "en";
 type Category = "period-care" | "body-care" | "nutrition" | "accessories";
@@ -20,45 +22,6 @@ type Product = {
   image_urls?: string[] | null;
 };
 type CartRow = { product: Product; quantity: number };
-const CART_KEY = "tuta-market-cart-v1";
-function rememberCart(rows: CartRow[]) {
-  try {
-    localStorage.setItem(
-      CART_KEY,
-      JSON.stringify(
-        rows.map((row) => ({ id: row.product.id, quantity: row.quantity })),
-      ),
-    );
-  } catch {
-    /* Shopping still works without browser storage. */
-  }
-  return rows;
-}
-function restoreCart(products: Product[]): CartRow[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-    if (!Array.isArray(saved)) return [];
-    const amounts = new Map<string, number>();
-    for (const row of saved.slice(0, 100)) {
-      if (
-        row &&
-        typeof row.id === "string" &&
-        Number.isInteger(row.quantity) &&
-        row.quantity > 0
-      )
-        amounts.set(
-          row.id,
-          Math.min(20, (amounts.get(row.id) || 0) + row.quantity),
-        );
-    }
-    return products
-      .filter((p) => amounts.has(p.id))
-      .slice(0, 20)
-      .map((product) => ({ product, quantity: amounts.get(product.id)! }));
-  } catch {
-    return [];
-  }
-}
 const categories: { id: Category; ka: string; en: string }[] = [
   { id: "period-care", ka: "პერიოდის მოვლა", en: "Period care" },
   { id: "body-care", ka: "სხეულის მოვლა", en: "Body care" },
@@ -296,6 +259,23 @@ export default function Marketplace({ lang }: { lang: Lang }) {
   const [checkDelivery, setCheckDelivery] = useState(false);
   const authVersion = useRef(0),
     pendingCheckout = useRef<AbortController | null>(null);
+  useBrowserCartPayments();
+  useEffect(() => {
+    const sync = () => {
+      const { rows } = readBrowserCart();
+      setCart(previous => {
+        const catalog = new Map(products.map(product => [product.id, product]));
+        const previousProducts = new Map(previous.map(({ product }) => [product.id, { ...product, stock_quantity: 0 }]));
+        return rows.flatMap(({ id, quantity }) => {
+          const product = catalog.get(id) ?? previousProducts.get(id);
+          return product ? [{ product, quantity }] : [];
+        });
+      });
+    };
+    const initial = window.setTimeout(sync, 0);
+    const unsubscribe = subscribeBrowserCart(sync);
+    return () => { window.clearTimeout(initial); unsubscribe(); };
+  }, [products]);
   useEffect(() => {
     const accountEpoch = authVersion;
     let active = true;
@@ -340,7 +320,6 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         if (active) {
           setProducts(data.products || []);
           setDeliveryFeeTetri(data.deliveryFeeTetri ?? 0);
-          setCart(restoreCart(data.products || []));
         }
       })
       .catch((error) => {
@@ -392,6 +371,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
   const fieldError = (field: keyof typeof fieldErrors) => checkDelivery && fieldErrors[field];
   const quantities = new Map(cart.map(row => [row.product.id, row.quantity]));
   function add(product: Product) {
+    if (pendingCheckout.current) return;
     const existing = cart.find((row) => row.product.id === product.id);
     if ((existing?.quantity ?? 0) >= Math.min(20, product.stock_quantity ?? 20)) return;
     if (!existing && cart.length >= 20) {
@@ -402,34 +382,19 @@ export default function Marketplace({ lang }: { lang: Lang }) {
       );
       return;
     }
-    setCart(
-      rememberCart(
-        existing
-          ? cart.map((row) =>
-              row.product.id === product.id
-                ? { ...row, quantity: Math.min(row.quantity + 1, 20, product.stock_quantity ?? 20) }
-                : row,
-            )
-          : [...cart, { product, quantity: 1 }],
-      ),
-    );
+    quantity(product.id, 1, product.stock_quantity ?? 20);
     setNotice(ka ? "დაემატა კალათაში." : "Added to cart.");
   }
-  function quantity(id: string, delta: number) {
-    setCart(
-      rememberCart(
-        cart.flatMap((row) =>
-          row.product.id !== id
-            ? [row]
-            : row.quantity + delta < 1
-              ? []
-              : [{ ...row, quantity: delta > 0 ? Math.min(20, row.product.stock_quantity ?? 20, row.quantity + delta) : row.quantity + delta }],
-        ),
-      ),
-    );
+  function quantity(id: string, delta: number, stock = cart.find(row => row.product.id === id)?.product.stock_quantity ?? 20) {
+    if (pendingCheckout.current) return;
+    updateBrowserCart(state => {
+      const current = state.rows.find(row => row.id === id)?.quantity ?? 0;
+      if (delta > 0 && current >= Math.min(stock, 20)) return state;
+      return replaceCartRows(state, changeCart(state.rows, id, delta));
+    });
   }
   async function checkout() {
-    if (busy) return;
+    if (busy || pendingCheckout.current) return;
     if (!signedIn) {
       setNotice(
         ka
@@ -442,9 +407,9 @@ export default function Marketplace({ lang }: { lang: Lang }) {
     if (Object.values(fieldErrors).some(Boolean) || cart.some(row => cartStockIssue(row.product, row.quantity))) return;
     setBusy(true);
     setNotice("");
+    const orderedRows = cart.map(({ product, quantity }) => ({ id: product.id, quantity }));
     const version = authVersion.current;
     const controller = new AbortController();
-    pendingCheckout.current?.abort();
     pendingCheckout.current = controller;
     try {
       const session = (await getSupabaseBrowserClient().auth.getSession()).data
@@ -471,14 +436,15 @@ export default function Marketplace({ lang }: { lang: Lang }) {
           longitude: pin?.longitude ?? null,
           deliveryFeeTetri,
           expectedTotalTetri: total + deliveryFeeTetri,
-          items: cart.map((row) => ({
-            productId: row.product.id,
+          items: orderedRows.map((row) => ({
+            productId: row.id,
             quantity: row.quantity,
           })),
         }),
       });
       const data = (await response.json()) as {
         checkoutUrl?: string;
+        orderId?: string;
         error?: string;
         testMode?: boolean;
         deliveryFeeTetri?: number;
@@ -499,9 +465,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
             const catalog = await refreshed.json() as { products?: Product[]; deliveryFeeTetri?: number };
             if (version !== authVersion.current || controller.signal.aborted) return;
             if (catalog.products) {
-              const fresh = new Map(catalog.products.map(product => [product.id, product]));
               setProducts(catalog.products);
-              setCart(rows => rows.map(row => ({ ...row, product: fresh.get(row.product.id) ?? { ...row.product, stock_quantity: 0 } })));
             }
             if (typeof catalog.deliveryFeeTetri === "number") setDeliveryFeeTetri(catalog.deliveryFeeTetri);
           }
@@ -522,6 +486,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         throw Error(
           ka ? "გადახდის მისამართი არასწორია." : "Invalid payment destination.",
         );
+      updateBrowserCart(state => trackCartOrder(state, session.user.id, data.orderId, orderedRows));
       window.location.assign(destination.href);
     } catch (error) {
       if (version === authVersion.current && !controller.signal.aborted)

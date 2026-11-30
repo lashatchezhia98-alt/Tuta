@@ -57,6 +57,6 @@ export async function POST(request: Request) {
       await clients.admin.from("market_orders").update({ status: "declined", updated_at: new Date().toISOString() }).eq("order_id", orderId);
       throw new ApiError(502, "სატესტო გადახდის ბმული ვერ შეიქმნა. სცადე მოგვიანებით.");
     }
-    return NextResponse.json({ checkoutUrl, testMode: true }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ checkoutUrl, orderId, testMode: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return failure(error); }
 }

@@ -238,12 +238,14 @@ const result=(data,status=200)=>Response.json(data,{status});
 const failure=e=>result({error:e.message},e instanceof ApiError?e.status:503);
 const checked=response=>{if(response.error)throw new ApiError(503,'Database unavailable');return response.data};
 test('market cart starts without a fabricated pin, clamps plus buttons to 20 and stores no address',()=>{
- const state=[];let cursor=0;const storage=[],previous=globalThis.localStorage;globalThis.localStorage={setItem:(_key,value)=>storage.push(value)};
- const react={useEffect(){},useRef(initial){return state[cursor++]??={current:initial}},useMemo:fn=>fn(),useState(initial){const i=cursor++;if(!(i in state))state[i]=initial;return [state[i],value=>{state[i]=typeof value==='function'?value(state[i]):value}]}};
+ const state=[],effects=[];let cursor=0;const storage=[],previous=globalThis.localStorage,previousWindow=globalThis.window;
+ globalThis.localStorage={getItem:()=>storage.at(-1)??null,setItem:(_key,value)=>storage.push(value)};
+ globalThis.window=Object.assign(new EventTarget(),{setTimeout:()=>0,clearTimeout(){}});
+ const react={useEffect(fn){effects.push(fn)},useRef(initial){return state[cursor++]??={current:initial}},useMemo:fn=>fn(),useState(initial){const i=cursor++;if(!(i in state))state[i]=initial;return [state[i],value=>{state[i]=typeof value==='function'?value(state[i]):value}]}};
  const Component=sourceModule('components/marketplace.tsx',{react,'@/components/site-copy-provider':{useSiteCopyText:()=>'Add to cart'}}).default;
  const nodes=(tree,type)=>!tree||typeof tree!=='object'?[]:[...(tree.type===type?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(node=>nodes(node,type))];
- const render=()=>{cursor=0;return Component({lang:'en'})};
- try{render();assert.equal(state[6],null);state[0]=[{id:'product',name:'Care item',description:'Test',category:'period-care',price_tetri:100}];state[1]=false;const add=nodes(render(),'button').find(b=>b.props['aria-label']==='Add to cart: Care item');add.props.onClick();for(let i=0;i<25;i++){const plus=nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity');plus.props.onClick()}assert.equal(state[3][0].quantity,20);assert.equal(nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity').props.disabled,true);const saved=JSON.parse(storage.at(-1));assert.deepEqual(saved,[{id:'product',quantity:20}]);assert.ok(!storage.join('').includes('recipient'))}finally{globalThis.localStorage=previous}
+ const render=()=>{cursor=0;effects.length=0;return Component({lang:'en'})};
+ try{render();assert.equal(state[6],null);state[0]=[{id:'product',name:'Care item',description:'Test',category:'period-care',price_tetri:100}];state[1]=false;const add=nodes(render(),'button').find(b=>b.props['aria-label']==='Add to cart: Care item');const unsubscribe=effects[1]();try{add.props.onClick();for(let i=0;i<25;i++){const plus=nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity');plus.props.onClick()}assert.equal(state[3][0].quantity,20);assert.equal(nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity').props.disabled,true);const saved=JSON.parse(storage.at(-1));assert.deepEqual(saved,{rows:[{id:'product',quantity:20}],pending:[]});assert.ok(!storage.join('').includes('recipient'))}finally{unsubscribe()}}finally{globalThis.localStorage=previous;globalThis.window=previousWindow}
 });
 test('market API rejects duplicated lines exceeding 20 before fetching products or creating an order',async()=>{
  const boundary={ApiError,checked,failure,result,requireUser:async()=>({user:{id:'owner'}}),requireFeature:async()=>{}};

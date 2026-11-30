@@ -81,6 +81,7 @@ import {
 } from "./src/ServiceScreens";
 import {
   CartProvider,
+  useCartPaymentSync,
   MarketCartDock,
   MarketScreen,
   CartScreen,
@@ -88,7 +89,7 @@ import {
 } from "./src/MarketScreens";
 import { useMembership } from "./src/useMembership";
 import { api, apiRoot } from "./src/api";
-import { parsePaymentReturn } from "./src/payment-return.mjs";
+import { paymentReturnTarget } from "./src/payment-return.mjs";
 import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, WEB_PASSWORD_RECOVERY } from "./src/password-recovery.mjs";
 import { useFormKeyboard } from "./src/use-form-keyboard";
 
@@ -155,7 +156,9 @@ function Shell() {
     >(null),
     [authBusy, setAuthBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [returnedOrder, setReturnedOrder] = useState<string>();
   const formViewport = useRef<View>(null);
+  useCartPaymentSync(session?.user.is_anonymous ? undefined : session?.user.id);
   const dockedCare = tab === "care" && Boolean(session) && !authMode;
   const keyboard = useFormKeyboard(formViewport, dockedCare);
   const [recoveryLinkIssue, setRecoveryLinkIssue] = useState<"expired" | "invalid" | "network" | null>(null);
@@ -493,7 +496,8 @@ function Shell() {
   };
   const ka = data.lang === "ka";
   const t = (a: string, b: string) => (ka ? a : b);
-  const nav = (next: Tab, options?: { date?: string; activityOnly?: boolean; category?: string; cycleSettings?: boolean }) => {
+  const nav = (next: Tab, options?: { date?: string; activityOnly?: boolean; category?: string; cycleSettings?: boolean; orderId?: string }) => {
+    if (next === "orders") setReturnedOrder(options?.orderId);
     if (next === tab) return;
     if (tab === "log" && dirty) {
       setPending(next);
@@ -513,11 +517,11 @@ function Shell() {
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
   const receivePaymentReturn = (url: string | null) => {
-    const target = parsePaymentReturn(url);
+    const target = paymentReturnTarget(url);
     if (!target || url === handledPaymentLink.current) return;
     handledPaymentLink.current = url;
     setMenuOpen(false);
-    nav(target);
+    nav(target.tab, { orderId: target.orderId });
   };
   const receiveExternalPaymentReturn = useEffectEvent(receivePaymentReturn);
   useEffect(() => {
@@ -654,7 +658,7 @@ function Shell() {
       token={session.access_token} onPremium={() => nav("premium")} onCare={() => nav("care")} />;
     if (tab === "account-deletion" && memberId) return <AccountDeletion lang={data.lang} userId={memberId} />;
     if (tab === "care") return <CareScreen {...props} session={session} />;
-    if (tab === "orders") return <OrdersScreen {...props} session={session} />;
+    if (tab === "orders") return <OrdersScreen key={returnedOrder ?? "all"} {...props} session={session} orderId={returnedOrder} onAllOrders={() => setReturnedOrder(undefined)} />;
     if (tab === "premium")
       return <PremiumScreen {...props} session={session} onPaymentReturn={receivePaymentReturn} />;
     if (tab === "profile")

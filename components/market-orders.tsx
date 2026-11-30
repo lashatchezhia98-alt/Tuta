@@ -3,9 +3,11 @@ import { SiteCopyText } from "@/components/site-copy-provider";
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {getSupabaseBrowserClient} from '@/lib/supabase-browser';
+import {useBrowserCartPayments} from '@/lib/browser-cart';
 import {canFulfill,fulfillmentStates,fulfillmentLabels,paymentLabels,type MarketOrder} from '@/lib/market-orders';
 
 export default function MarketOrders({lang,admin=false}:{lang:'ka'|'en';admin?:boolean}){
+  useBrowserCartPayments(!admin);
   const ka=lang==='ka',generation=useRef(0);
   const [orders,setOrders]=useState<MarketOrder[]>([]),[message,setMessage]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[page,setPage]=useState(0),[hasMore,setHasMore]=useState(false),[needsLogin,setNeedsLogin]=useState(false);
   const load=useCallback(async()=>{
