@@ -4,6 +4,7 @@ import { bearerToken, createFlittCheckout, flittCheckoutUrl, flittEnvironment, F
 import { ApiError, checked, failure, requireFeature, requireUser } from "@/lib/platform-server";
 import { flittReturnUrl } from "@/lib/flitt-return";
 import { marketDeliveryFee } from "@/lib/market-delivery-fee";
+import { attachAccountCartOrder, cartChangedMessage } from "@/lib/account-market-cart";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
       body = await request.json() as Record<string, unknown>;
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
     } catch { throw new ApiError(400, "შეკვეთის მონაცემები არასწორია."); }
+    const cartRevision = body.cartRevision;
+    if (cartRevision !== undefined && (typeof cartRevision !== "number" || !Number.isSafeInteger(cartRevision) || cartRevision < 1))
+      throw new ApiError(409, cartChangedMessage);
     const recipient = typeof body.recipientName === "string" ? body.recipientName.trim() : "";
     const phone = typeof body.recipientPhone === "string" && body.recipientPhone.length <= 32 ? body.recipientPhone.replace(/[\s()-]/g, "") : "";
     const address = typeof body.address === "string" ? body.address.trim() : "";
@@ -52,14 +56,15 @@ export async function POST(request: Request) {
       [...requested.entries()].sort(([a], [b]) => a.localeCompare(b)), recipient, phone, address, lat, lon,
     ])).digest("hex");
     const findActive = async () => checked(await clients.admin.from("market_orders")
-      .select("order_id,checkout_url,status,created_at,total_tetri,delivery_fee_tetri")
+      .select("order_id,checkout_url,status,created_at,total_tetri,delivery_fee_tetri,account_cart")
       .eq("user_id", user.id).eq("checkout_fingerprint", fingerprint).in("status", activeStatuses).maybeSingle());
     const resume = async (existing: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
       const age = Date.now() - Date.parse(existing.created_at);
       const url = flittCheckoutUrl(existing.checkout_url);
       if (url && existing.status !== "processing" && age < lifetime * 1000) {
         if (existing.delivery_fee_tetri !== deliveryFeeTetri ||
-            (body.expectedTotalTetri !== undefined && body.expectedTotalTetri !== existing.total_tetri))
+            (body.expectedTotalTetri !== undefined && body.expectedTotalTetri !== existing.total_tetri) ||
+            (cartRevision !== undefined && !existing.account_cart))
           throw new ApiError(409, pendingMessage);
         return checkoutResponse(url, existing.order_id);
       }
@@ -97,7 +102,7 @@ export async function POST(request: Request) {
         (!Number.isSafeInteger(body.expectedTotalTetri) || body.expectedTotalTetri !== total))
       throw new ApiError(409, totalChanged);
     const orderId = `tuta-market-${crypto.randomUUID()}`;
-    const order = await clients.admin.from("market_orders").insert({ order_id: orderId, user_id: user.id, checkout_fingerprint: fingerprint, items: snapshot, total_tetri: total, delivery_fee_tetri: deliveryFeeTetri, recipient_name: recipient, recipient_phone: phone, address, latitude: lat, longitude: lon, status: "pending", mode: "test" });
+    const order = await clients.admin.from("market_orders").insert({ order_id: orderId, user_id: user.id, checkout_fingerprint: fingerprint, items: snapshot, total_tetri: total, delivery_fee_tetri: deliveryFeeTetri, recipient_name: recipient, recipient_phone: phone, address, latitude: lat, longitude: lon, status: "pending", mode: "test", ...(cartRevision !== undefined ? { account_cart: true } : {}) });
     if (order.error?.code === "23505" || order.error?.code === "P0001") {
       // A competing insert can reach the stock trigger before the unique index.
       const duplicate = await findActive();
@@ -106,13 +111,24 @@ export async function POST(request: Request) {
       throw new ApiError(409, pendingMessage);
     }
     checked(order);
+    const releaseUnopenedOrder = () => clients.admin.from("market_orders").update({ status: "declined", updated_at: new Date().toISOString() })
+      .eq("order_id", orderId).eq("status", "pending").is("checkout_url", null);
+    if (typeof cartRevision === "number") {
+      try {
+        if (!await attachAccountCartOrder(clients.admin, user.id, orderId, cartRevision, snapshot.map(item => ({ id: item.productId, quantity: item.quantity }))))
+          throw new ApiError(409, cartChangedMessage);
+      } catch (error) {
+        await releaseUnopenedOrder();
+        throw error;
+      }
+    }
     const origin = new URL(request.url).origin;
     const params: Record<string, unknown> = {
       order_id: orderId, merchant_id: FLITT_TEST_MERCHANT_ID, order_desc: `Tuta market order (${snapshot.length} items)`, amount: total, currency: "GEL", response_url: flittReturnUrl(origin, "market", orderId, body.returnTo === "app"), server_callback_url: `${origin}/api/payments/flitt/callback`, lang: "ka", lifetime, merchant_data: JSON.stringify({ type: "market-order", mode: "test" }),
     };
     const checkoutUrl = await createFlittCheckout(params).catch(() => null);
     if (!checkoutUrl) {
-      await clients.admin.from("market_orders").update({ status: "declined", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "pending").is("checkout_url", null);
+      await releaseUnopenedOrder();
       throw new ApiError(502, "სატესტო გადახდის ბმული ვერ შეიქმნა. სცადე მოგვიანებით.");
     }
     const saved = checked(await clients.admin.from("market_orders").update({ checkout_url: checkoutUrl })

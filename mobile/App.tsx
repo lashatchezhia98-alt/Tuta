@@ -81,7 +81,6 @@ import {
 } from "./src/ServiceScreens";
 import {
   CartProvider,
-  useCartPaymentSync,
   MarketCartDock,
   MarketScreen,
   CartScreen,
@@ -130,9 +129,7 @@ export default function App() {
     );
   return (
     <SafeAreaProvider>
-      <CartProvider>
-        <Shell />
-      </CartProvider>
+      <Shell />
     </SafeAreaProvider>
   );
 }
@@ -158,7 +155,6 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [returnedOrder, setReturnedOrder] = useState<string>();
   const formViewport = useRef<View>(null);
-  useCartPaymentSync(session?.user.is_anonymous ? undefined : session?.user.id);
   const dockedCare = tab === "care" && Boolean(session) && !authMode;
   const keyboard = useFormKeyboard(formViewport, dockedCare);
   const [recoveryLinkIssue, setRecoveryLinkIssue] = useState<"expired" | "invalid" | "network" | null>(null);
@@ -775,6 +771,7 @@ function Shell() {
       </View>
     );
   return (
+    <CartProvider userId={features.features.market ? memberId : undefined} active={["market", "cart", "orders"].includes(tab)}>
     <View style={s.root}>
       <View style={s.frame}>
         <StatusBar style="dark" />
@@ -1032,6 +1029,7 @@ function Shell() {
         </SafeAreaView>
       </View>
     </View>
+    </CartProvider>
   );
 }
 

@@ -5,6 +5,118 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
+const itemId = "b7fd9ae0-75f9-4b85-af5c-87342bf9b854";
+const orderId = "tuta-market-12345678-1234-4234-8234-123456789abc";
+const row = quantity => ({ id: itemId, quantity });
+const action = (receipt, delta = 1) => ({ id: `cart-action-${receipt}`, kind: "change", productId: itemId, delta });
+function accountCartFixture() {
+  class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+  const cart = sourceModule("lib/account-market-cart.ts", {"@/lib/platform-server": {
+    ApiError, checked(result) { if (result.error) throw Error(result.error.code); return result.data; },
+  }});
+  const carts = new Map(), orders = [];
+  let collisions = 0;
+  const db = { from(table) {
+    const filters = {};
+    let patch;
+    const q = {
+      select: () => q,
+      update: value => { patch = value; return q; },
+      eq: (key, value) => { filters[key] = value; return q; },
+      in: async (key, values) => {
+        assert.equal(table, "market_orders");
+        return { data: structuredClone(orders.filter(order => order.user_id === filters.user_id && values.includes(order[key]))) };
+      },
+      insert: async value => {
+        assert.equal(table, "market_account_carts");
+        if (carts.has(value.user_id)) { collisions++; return { error: { code: "23505" } }; }
+        carts.set(value.user_id, structuredClone(value));
+        return {};
+      },
+      maybeSingle: async () => {
+        if (table === "market_products") return { data: { is_active: true, stock_quantity: 20 } };
+        assert.equal(table, "market_account_carts");
+        const current = carts.get(filters.user_id);
+        if (patch && current?.revision !== filters.revision) { collisions++; return { data: null }; }
+        if (patch) carts.set(filters.user_id, { ...current, ...structuredClone(patch) });
+        return { data: structuredClone(carts.get(filters.user_id) ?? null) };
+      },
+    };
+    return q;
+  }};
+  return { ...cart, db, orders, collisions: () => collisions };
+}
+
+test("two devices converge without losing increments; a retried receipt never applies twice", async () => {
+  const f = accountCartFixture();
+  const change = (receipt, delta) => f.accountCart(f.db, "person-a", action(receipt, delta));
+  await Promise.all([change("desktop"), change("iphone"), change("android")]);
+  assert.ok(f.collisions() > 0, "test must exercise a conflicting write");
+  assert.deepEqual(await change("android"), { rows: [row(3)], revision: 3 });
+  assert.deepEqual(await f.accountCart(f.db, "person-b"), { rows: [], revision: 0 });
+});
+
+test("checkout requires the current cart snapshot; approval preserves units added while paying", async () => {
+  const f = accountCartFixture();
+  const change = (receipt, delta) => f.accountCart(f.db, "person-a", action(receipt, delta));
+  const order = { user_id: "person-a", order_id: orderId, status: "pending", items: [{ productId: itemId, quantity: 2 }] };
+  f.orders.push(order);
+  const first = await change("desktop");
+  const second = await change("iphone");
+  assert.equal(await f.attachAccountCartOrder(f.db, "person-a", orderId, first.revision, first.rows), false);
+  assert.equal(await f.attachAccountCartOrder(f.db, "person-a", orderId, second.revision, second.rows), true);
+  await change("manually-remove", -1);
+  await change("android-added-after");
+  assert.deepEqual((await f.accountCart(f.db, "person-a")).rows, [row(2)]);
+  order.status = "approved";
+  const [web, app] = await Promise.all([f.accountCart(f.db, "person-a"), f.accountCart(f.db, "person-a")]);
+  assert.deepEqual(web.rows, [row(1)]);
+  assert.deepEqual(app, web);
+});
+
+test("guest import never doubles identical quantities, and respects only actual owned purchases", async () => {
+  const f = accountCartFixture();
+  const guest = quantity => ({ rows: [row(quantity)], pending: [{ ownerId: "person-a", orderId, items: [row(quantity)], started: Date.now() }] });
+  const read = () => f.accountCart(f.db, "person-a");
+  const merge = (suffix, quantity) => f.accountCart(f.db, "person-a", f.cartAction({ id: `merge-action-${suffix}`, kind: "merge", guest: guest(quantity) }));
+  f.orders.push({ order_id: orderId, user_id: "person-b", status: "approved", items: [{ productId: itemId, quantity: 3 }] });
+  await f.accountCart(f.db, "person-a", action("desktop"));
+  assert.deepEqual((await merge("same", 1)).rows, [row(1)]);
+  assert.deepEqual((await merge("foreign", 3)).rows, [row(3)]);
+  f.orders[0] = { ...f.orders[0], user_id: "person-a", items: [{ productId: itemId, quantity: 1 }] };
+  assert.deepEqual((await merge("owned-approved", 5)).rows, [row(4)]);
+  assert.deepEqual((await read()).rows, [row(4)]);
+});
+
+test("client retries a lost reply, converges on refresh, and drops replies from a signed-out session", async () => {
+  const { createCartSession } = sourceModule("mobile/src/useAccountCart.ts");
+  const f = accountCartFixture(), views = [], receipts = [];
+  let lost = true, unblock;
+  const client = createCartSession("person-a", {
+    readGuest: () => ({ rows: [], pending: [] }), consumeGuest() { assert.fail("nothing to consume"); },
+    async request(owner, _signal, mutation) {
+      if (!mutation && unblock === false) await new Promise(resolve => { unblock = resolve; });
+      const snapshot = await f.accountCart(f.db, owner, mutation);
+      if (mutation) { receipts.push(mutation.id); if (lost) { lost = false; throw Error("response dropped"); } }
+      return snapshot;
+    },
+  }, view => views.push(view));
+  await client.refresh();
+  await client.change(itemId, 1);
+  assert.equal(receipts.length, 2);
+  assert.equal(receipts[0], receipts[1]);
+  assert.deepEqual(views.at(-1).rows, [row(1)]);
+  await f.accountCart(f.db, "person-a", action("other-device"));
+  await client.refresh();
+  assert.deepEqual(views.at(-1).rows, [row(2)]);
+  unblock = false;
+  const wait = client.refresh(); await new Promise(resolve => setImmediate(resolve));
+  client.stop();
+  const last = views.at(-1);
+  unblock(); await wait;
+  assert.equal(views.at(-1), last);
+});
+
 test("the returned order is scoped to the signed-in account and is not paginated", async () => {
   const owned = "tuta-market-12345678-1234-4234-8234-123456789abc";
   const other = "tuta-market-12345678-1234-4234-8234-123456789abd";
@@ -498,6 +610,7 @@ test("web checkout discards an old account response, including A → B → A", a
       react,
       "@/components/site-copy-provider": { useSiteCopyText: () => "Add to cart" },
       "@/lib/supabase-browser": { getSupabaseBrowserClient: () => client },
+      "@/lib/use-web-account-cart": { useWebAccountCart: () => ({ rows: [], revision: 1, working: false, problem: "" }) },
     }).default;
     const render = () => {
       cursor = 0;

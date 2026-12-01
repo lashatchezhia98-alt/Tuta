@@ -303,7 +303,7 @@ test('market cart starts without a fabricated pin, clamps plus buttons to 20 and
  globalThis.localStorage={getItem:()=>storage.at(-1)??null,setItem:(_key,value)=>storage.push(value)};
  globalThis.window=Object.assign(new EventTarget(),{setTimeout:()=>0,clearTimeout(){}});
  const react={useEffect(fn){effects.push(fn)},useRef(initial){return state[cursor++]??={current:initial}},useMemo:fn=>fn(),useState(initial){const i=cursor++;if(!(i in state))state[i]=initial;return [state[i],value=>{state[i]=typeof value==='function'?value(state[i]):value}]}};
- const Component=sourceModule('components/marketplace.tsx',{react,'@/components/site-copy-provider':{useSiteCopyText:()=>'Add to cart'}}).default;
+ const Component=sourceModule('components/marketplace.tsx',{react,'@/components/site-copy-provider':{useSiteCopyText:()=>'Add to cart'},'@/lib/use-web-account-cart':{useWebAccountCart:()=>({rows:[],revision:1,working:false,problem:""})}}).default;
  const nodes=(tree,type)=>!tree||typeof tree!=='object'?[]:[...(tree.type===type?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(node=>nodes(node,type))];
  const render=()=>{cursor=0;effects.length=0;return Component({lang:'en'})};
  try{

@@ -7,8 +7,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
 import { ChevronRight, ReceiptText, ShoppingCart } from "lucide-react";
 import { cartStockCopy, cartStockIssue, changeCart, deliveryFieldCopy, deliveryFieldErrors } from "@/mobile/src/market-model.mjs";
-import { replaceCartRows, trackCartOrder } from "@/mobile/src/cart-payments.mjs";
+import { replaceCartRows } from "@/mobile/src/cart-payments.mjs";
 import { readBrowserCart, subscribeBrowserCart, updateBrowserCart, useBrowserCartPayments } from "@/lib/browser-cart";
+import { useWebAccountCart } from "@/lib/use-web-account-cart";
 
 type Lang = "ka" | "en";
 type Category = "period-care" | "body-care" | "nutrition" | "accessories";
@@ -260,15 +261,20 @@ export default function Marketplace({ lang }: { lang: Lang }) {
   const [checkDelivery, setCheckDelivery] = useState(false);
   const authVersion = useRef(0),
     pendingCheckout = useRef<AbortController | null>(null);
-  useBrowserCartPayments();
+  const [cartOwner, setCartOwner] = useState<string | null>(null);
+  useBrowserCartPayments(!cartOwner);
+  const accountCart = useWebAccountCart(cartOwner);
+  const cartReady = !cartOwner || accountCart.revision >= 0;
   useEffect(() => {
     const sync = () => {
-      const { rows } = readBrowserCart();
+      const rows = cartOwner ? accountCart.rows : readBrowserCart().rows;
       setCart(previous => {
         const catalog = new Map(products.map(product => [product.id, product]));
         const previousProducts = new Map(previous.map(({ product }) => [product.id, { ...product, stock_quantity: 0 }]));
         return rows.flatMap(({ id, quantity }) => {
-          const product = catalog.get(id) ?? previousProducts.get(id);
+          const product = catalog.get(id) ?? previousProducts.get(id) ?? (cartOwner && !loading ? {
+            id, name: ka ? "პროდუქტი მიუწვდომელია" : "Product unavailable", description: "", category: "accessories" as const, price_tetri: 0, image_url: null, stock_quantity: 0,
+          } : undefined);
           return product ? [{ product, quantity }] : [];
         });
       });
@@ -276,7 +282,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
     const initial = window.setTimeout(sync, 0);
     const unsubscribe = subscribeBrowserCart(sync);
     return () => { window.clearTimeout(initial); unsubscribe(); };
-  }, [products]);
+  }, [products, cartOwner, accountCart.rows, loading, ka]);
   useEffect(() => {
     const accountEpoch = authVersion;
     let active = true;
@@ -290,8 +296,10 @@ export default function Marketplace({ lang }: { lang: Lang }) {
       } = client.auth.onAuthStateChange((_event, session) => {
         if (!active) return;
         observed = true;
-        const nextOwner = session?.user.id ?? null;
-        setSignedIn(Boolean(session && !session.user.is_anonymous));
+        const nextOwner = session && !session.user.is_anonymous ? session.user.id : null;
+        setSignedIn(Boolean(nextOwner));
+        setCartOwner(nextOwner);
+        if (owner !== nextOwner) setCart([]);
         if (owner !== undefined && owner !== nextOwner) {
           authVersion.current++;
           pendingCheckout.current?.abort();
@@ -339,10 +347,10 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         .auth.getSession()
         .then(({ data }) => {
           if (active && !observed) {
-            owner = data.session?.user.id ?? null;
-            setSignedIn(
-              Boolean(data.session && !data.session.user.is_anonymous),
-            );
+            owner = data.session && !data.session.user.is_anonymous ? data.session.user.id : null;
+            setSignedIn(Boolean(owner));
+            setCartOwner(owner);
+            if (owner) setCart([]);
           }
         })
         .catch(() => {});
@@ -372,7 +380,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
   const fieldError = (field: keyof typeof fieldErrors) => checkDelivery && fieldErrors[field];
   const quantities = new Map(cart.map(row => [row.product.id, row.quantity]));
   function add(product: Product) {
-    if (pendingCheckout.current) return;
+    if (pendingCheckout.current || !cartReady) return;
     const existing = cart.find((row) => row.product.id === product.id);
     if ((existing?.quantity ?? 0) >= Math.min(20, product.stock_quantity ?? 20)) return;
     if (!existing && cart.length >= 20) {
@@ -384,10 +392,14 @@ export default function Marketplace({ lang }: { lang: Lang }) {
       return;
     }
     quantity(product.id, 1, product.stock_quantity ?? 20);
-    setNotice(ka ? "დაემატა კალათაში." : "Added to cart.");
+    if (!cartOwner) setNotice(ka ? "დაემატა კალათაში." : "Added to cart.");
   }
   function quantity(id: string, delta: number, stock = cart.find(row => row.product.id === id)?.product.stock_quantity ?? 20) {
     if (pendingCheckout.current) return;
+    if (cartOwner) {
+      void accountCart.change(id, delta);
+      return;
+    }
     updateBrowserCart(state => {
       const current = state.rows.find(row => row.id === id)?.quantity ?? 0;
       if (delta > 0 && current >= Math.min(stock, 20)) return state;
@@ -395,7 +407,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
     });
   }
   async function checkout() {
-    if (busy || pendingCheckout.current) return;
+    if (busy || pendingCheckout.current || !cartReady || accountCart.working) return;
     if (!signedIn) {
       setNotice(
         ka
@@ -437,6 +449,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
           longitude: pin?.longitude ?? null,
           deliveryFeeTetri,
           expectedTotalTetri: total + deliveryFeeTetri,
+          cartRevision: accountCart.revision,
           items: orderedRows.map((row) => ({
             productId: row.id,
             quantity: row.quantity,
@@ -487,9 +500,9 @@ export default function Marketplace({ lang }: { lang: Lang }) {
         throw Error(
           ka ? "გადახდის მისამართი არასწორია." : "Invalid payment destination.",
         );
-      updateBrowserCart(state => trackCartOrder(state, session.user.id, data.orderId, orderedRows));
       window.location.assign(destination.href);
     } catch (error) {
+      void accountCart.refresh();
       if (version === authVersion.current && !controller.signal.aborted)
         setNotice(
           error instanceof Error ? error.message : "გადახდა ვერ დაიწყო.",
@@ -554,6 +567,9 @@ export default function Marketplace({ lang }: { lang: Lang }) {
             {notice}
           </p>
         )}
+        {cartOwner && accountCart.problem ? <p role="alert" className="market-notice">
+          {accountCart.problem} <button type="button" onClick={() => void accountCart.refresh()}>{ka ? "ხელახლა ცდა" : "Retry"}</button>
+        </p> : cartOwner && !cartReady ? <p role="status" className="market-loading">{ka ? "კალათა სინქრონდება…" : "Syncing cart…"}</p> : null}
         {loading ? (
           <p className="market-loading">
             {ka ? "პროდუქტები იტვირთება…" : "Loading products…"}
@@ -562,7 +578,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
           <section className="market-product-grid">
             {visibleProducts.map((product) => {
               const count = quantities.get(product.id) ?? 0;
-              const canAdd = !busy && count < Math.min(20, product.stock_quantity ?? 20);
+              const canAdd = !busy && cartReady && count < Math.min(20, product.stock_quantity ?? 20);
               const removeLabel = count === 1
                 ? (ka ? "კალათიდან ამოღება" : "Remove from cart")
                 : (ka ? "რაოდენობის შემცირება" : "Decrease quantity");
@@ -587,7 +603,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                           aria-label={`${removeLabel}: ${product.name}`} onClick={() => {
                             if (pendingCheckout.current) return;
                             quantity(product.id, -1);
-                            setNotice(count === 1 ? (ka ? "ამოღებულია კალათიდან." : "Removed from cart.") : "");
+                            if (!cartOwner) setNotice(count === 1 ? (ka ? "ამოღებულია კალათიდან." : "Removed from cart.") : "");
                           }}>−</button>
                         <span className="market-cart-count" aria-live="polite">{count}</span>
                         <button type="button" disabled={!canAdd} onClick={() => add(product)}
@@ -777,7 +793,7 @@ export default function Marketplace({ lang }: { lang: Lang }) {
               type="button"
               className="market-pay-button"
               disabled={
-                busy || cart.some(row => cartStockIssue(row.product, row.quantity) !== null)
+                busy || !cartReady || accountCart.working || cart.some(row => cartStockIssue(row.product, row.quantity) !== null)
               }
               onClick={() => void checkout()}
             >
