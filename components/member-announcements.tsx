@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { activityTones } from "@/mobile/src/activity.mjs";
+import BrandMark from "@/components/brand-mark";
+import HeaderActions from "@/components/header-actions";
 
 type Notice = { id: string; title: string; body: string; scheduled_at: string; read_at: string | null };
 type State = { token: string | null; rows: Notice[]; status: "loading" | "signed-out" | "ready" | "error" };
@@ -14,7 +16,10 @@ function subscribe(callback: () => void) {
 function language() { return localStorage.getItem("tuta-language") === "en" ? "en" : "ka"; }
 
 export default function MemberAnnouncements() {
-  const ka = useSyncExternalStore(subscribe, language, () => "ka") === "ka";
+  const storedLanguage = useSyncExternalStore<"ka" | "en">(subscribe, language, () => "ka");
+  const [changedLanguage, setChangedLanguage] = useState<"ka" | "en" | null>(null);
+  const lang = changedLanguage ?? storedLanguage;
+  const ka = lang === "ka";
   const [state, setState] = useState<State>({ token: null, rows: [], status: "loading" });
   const [revision, setRevision] = useState(0);
   const [working, setWorking] = useState<string | null>(null);
@@ -67,7 +72,12 @@ export default function MemberAnnouncements() {
     finally { setWorking(null); }
   }
 
-  return <main className="inner-container settings-workspace ops-stack">
+  return <>
+    <header className="inner-header mobile-app-header mobile-only-app-header"><div className="inner-container inner-nav">
+      <Link className="inner-logo" href="/"><BrandMark/><strong>{ka ? "თუთა" : "Tuta"}</strong></Link>
+      <HeaderActions lang={lang} setLang={value => { localStorage.setItem("tuta-language", value); document.documentElement.lang = value; setChangedLanguage(value); }}/>
+    </div></header>
+    <main className="inner-container settings-workspace mobile-member-page ops-stack">
     <Link href="/app/settings">← {ka ? "ჩემი ანგარიში" : "My account"}</Link>
     <h1>{ka ? "თუთას განცხადებები" : "Tuta announcements"}</h1>
     {state.status === "loading" && <p role="status">{ka ? "იტვირთება…" : "Loading…"}</p>}
@@ -85,5 +95,5 @@ export default function MemberAnnouncements() {
         {row.read_at ? <small>{ka ? "წაკითხულია" : "Read"}</small> : <button type="button" disabled={working !== null} onClick={() => void markRead(row.id)}>{ka ? "წაკითხულად მონიშვნა" : "Mark as read"}</button>}
       </article>
     )))}
-  </main>;
+  </main></>;
 }

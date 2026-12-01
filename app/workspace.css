@@ -384,6 +384,7 @@
 .community-mobile-heading { display: none; }
 .mobile-app-tabbar { display: none; }
 .period-mobile-heading, .header-activity { display: none; }
+.mobile-only-app-header { display: none; }
 .header-activity { position: relative; }
 .activity-badge { position: absolute; top: -3px; right: -5px; min-width: 19px; height: 19px; display: grid; place-items: center; border-radius: 999px; border: 1px solid white; padding: 0 4px; color: white; background: #624386; font: 700 10px/1 system-ui, sans-serif; }
 .activity-card-heading { display: flex; align-items: center; gap: 9px; }
@@ -531,20 +532,22 @@
   .period-mobile-heading { display: block; margin-bottom: 18px; }
   .period-mobile-heading p { font-size: 15px; color: #746d80; }
   .workspace-main .period-mobile-heading h1 { font-size: 32px; font-weight: 800; line-height: 1.25; margin: 7px 0 0; }
-  .period-inner-header { background: #f7f5fa; border: 0; padding: 0; height: 66px; min-height: 66px; }
-  .period-inner-header .inner-nav { width: calc(100% - 28px); flex-wrap: nowrap; gap: 8px; }
-  .period-inner-header .inner-logo { gap: 8px; }
-  .period-inner-header .inner-logo strong { font-size: 28px; line-height: 1.1; }
-  .period-inner-header .inner-logo .tuta-brand-mark { width: 36px; height: 36px; }
-  .period-inner-header .header-actions { flex-wrap: nowrap; gap: 8px; }
-  .period-inner-header .header-burger, .period-inner-header .header-activity { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid #e4e0eb; border-radius: 50%; background: #fff; }
+  .mobile-only-app-header { display: block; }
+  :is(.period-inner-header, .mobile-app-header) { background: var(--off); border: 0; padding: 0; height: 66px; min-height: 66px; }
+  :is(.period-inner-header, .mobile-app-header) .inner-nav { width: calc(100% - 28px); flex-wrap: nowrap; gap: 8px; }
+  :is(.period-inner-header, .mobile-app-header) .inner-logo { min-width: 0; gap: 8px; }
+  :is(.period-inner-header, .mobile-app-header) .inner-logo strong { font-size: 28px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.period-inner-header, .mobile-app-header) .inner-logo .tuta-brand-mark { width: 36px; height: 36px; }
+  :is(.period-inner-header, .mobile-app-header) .header-actions { flex-wrap: nowrap; gap: 8px; }
+  :is(.period-inner-header, .mobile-app-header) :is(.header-burger, .header-activity) { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid #e4e0eb; border-radius: 50%; background: #fff; }
   .header-activity { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid #e4e0eb; border-radius: 50%; background: #fff; }
-  body:has(.period-dashboard) .mobile-app-tabbar { background: #fff; }
-  body:has(.period-dashboard) .mobile-app-tab { color: #1e1b2e; }
-  body:has(.period-dashboard) .mobile-app-tab-label { font-size: 11px; }
+  :is(.mobile-period-workspace, .mobile-member-page) { width: calc(100% - 28px); grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 0 26px; }
+  :is(.mobile-period-workspace, .mobile-member-page) h1 { font-size: clamp(27px, 8vw, 32px); font-weight: 800; line-height: 1.25; margin: 4px 0 18px; }
+  .mobile-period-workspace .workspace-main > .inner-kicker { display: none; }
+  :is(.period-dashboard, .mobile-period-workspace, .mobile-member-page) .workspace-card { border-color: #e6e2ec; border-radius: 22px; }
   @media (max-width: 359px) {
     .workspace-main .period-mobile-heading h1 { font-size: 27px; }
-    .period-inner-header .inner-logo strong { font-size: 22px; }
+    :is(.period-inner-header, .mobile-app-header) .inner-logo strong { font-size: 22px; }
   }
 
   .mobile-app-tabbar {
@@ -556,9 +559,7 @@
     min-height: calc(70px + env(safe-area-inset-bottom));
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid #e6e2ec;
-    background: rgb(249 248 252 / 96%);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: #fff;
   }
   .mobile-app-tab {
     display: flex;
@@ -568,7 +569,7 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    color: #625b6d;
+    color: #1e1b2e;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -586,7 +587,7 @@
     display: block;
     max-width: 100%;
     overflow: hidden;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -594,51 +595,70 @@
   .mobile-app-tab:focus-visible { outline: 3px solid #74618f; outline-offset: -2px; border-radius: 14px; }
   body:has(.mobile-app-tabbar) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 
-  .community-page { min-height: 100svh; padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .community-page .inner-header { height: 68px; min-height: 68px; padding: 0; }
-  .community-page .inner-container { width: calc(100% - 32px); max-width: 640px; }
-  .community-page .inner-nav { height: 68px; min-height: 68px; flex-wrap: nowrap; gap: 8px; }
-  .community-page .inner-logo { min-width: 0; flex: 0 1 auto; gap: 8px; }
-  .community-page .inner-logo .tuta-brand-mark { width: 40px; height: 40px; }
-  .community-page .inner-logo strong { overflow: hidden; font-size: 20px; text-overflow: ellipsis; white-space: nowrap; }
-  .community-page .header-actions { min-width: 0; flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
-  .community-page .header-sign-in,
-  .community-page .header-register { min-height: 40px; padding: 0 10px; font-size: 13px; }
-  .community-page .header-burger { width: 42px; height: 42px; flex: 0 0 42px; }
+  .market-hero.compact { padding: 16px 0 12px; background: transparent; border: 0; }
+  .market-hero .inner-container, .marketplace { width: calc(100% - 28px); }
+  .market-hero .inner-container > :is(.inner-kicker, p) { display: none; }
+  .market-hero.compact h1 { margin: 0; font-size: clamp(27px, 8vw, 32px); font-weight: 800; line-height: 1.25; letter-spacing: normal; }
+  .marketplace { padding: 0 0 28px; }
+  .marketplace:has(.market-cart-dock) { padding-bottom: 80px; }
+  body:has(.marketplace) .inner-footer { display: none; }
+  .market-orders-link { border-radius: 14px; font-size: 14px; font-weight: 650; }
+  .market-orders-link svg { display: none; }
+  .market-filters { flex-wrap: wrap; overflow: visible; padding: 0 0 16px; gap: 8px; }
+  .market-filters button { border-radius: 14px; padding-inline: 12px; font-size: 14px; font-weight: 600; }
+  .market-filters button.active { border-color: #8f76b0; background: #eee6f7; color: var(--ink); }
+  .market-product-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .market-product-card { display: block; padding: 18px; border-color: #e6e2ec; border-radius: 22px; box-shadow: none; }
+  .market-product-image { width: 100%; height: 200px; min-height: 0; margin-bottom: 16px; border-radius: 16px; background-size: contain; background-repeat: no-repeat; background-color: var(--off); }
+  .market-product-placeholder { height: 100px; background: var(--lav); }
+  .market-product-info { padding: 0; }
+  .market-product-info > small { display: none; }
+  .market-product-info h2 { margin: 0; font-size: 21px; font-weight: 750; }
+  .market-product-info p { min-height: 0; margin: 10px 0; font-size: 16px; line-height: 1.5; }
+  .market-product-info > div { align-items: stretch; flex-direction: column; gap: 12px; margin-top: 0; }
+  .market-product-info > div strong { font-size: 22px; }
+  .market-product-info > div > button { width: 100%; min-height: 48px; border-radius: 15px; font-size: 16px; }
+  .market-product-info .market-product-stepper button { min-height: 46px; flex-basis: 46px; border-radius: 14px; }
+  .market-gallery-arrow, .market-quantity button { min-width: 44px; min-height: 44px; }
+  .market-delivery input, .market-delivery textarea { font-size: 16px; }
+
+  .community-page { min-height: calc(100svh - 76px); padding-bottom: 0; }
   .community-page > .mx-auto.grid {
     display: grid;
     width: 100%;
     max-width: 640px;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-    padding: 22px 16px 26px;
+    padding: 16px 14px 26px;
   }
   .community-mobile-heading { display: block; min-width: 0; }
-  .community-mobile-kicker { margin: 0 0 8px; color: #786d89; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
-  .community-mobile-heading h1 { margin: 0; overflow-wrap: anywhere; font-size: clamp(26px, 7vw, 34px); font-weight: 750; line-height: 1.18; }
+  .community-mobile-kicker { margin: 0 0 4px; color: #6f687d; font-size: 14px; }
+  .community-mobile-heading h1 { margin: 0; overflow-wrap: anywhere; font-size: clamp(27px, 8vw, 32px); font-weight: 800; line-height: 1.25; }
   .community-mobile-intro { margin: 10px 0 0; color: #746d80; font-size: 15px; line-height: 1.55; }
   .community-mobile-composer {
     display: flex;
     width: 100%;
     min-width: 0;
-    min-height: 92px;
+    min-height: 48px;
     align-items: center;
     gap: 12px;
-    margin-top: 18px;
-    padding: 14px;
-    border: 1px solid #e6e2ec;
-    border-radius: 24px;
-    background: #fff;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: transparent;
     color: #1e1b2e;
     text-align: left;
     text-decoration: none;
-    box-shadow: 0 8px 24px rgb(30 27 46 / 4%);
     -webkit-tap-highlight-color: transparent;
   }
-  .community-mobile-avatar { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border-radius: 50%; background: #fdf0cc; font-weight: 700; }
-  .community-mobile-composer-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
-  .community-mobile-composer-copy strong { overflow-wrap: anywhere; font-size: 15px; line-height: 1.35; }
-  .community-mobile-composer-copy small { color: #746d80; font-size: 12px; line-height: 1.35; }
+  .community-mobile-heading:has(.community-mobile-composer), .community-guest-card { padding: 18px; border: 1px solid #e6e2ec; border-radius: 22px; background: #fff; }
+  .community-mobile-avatar { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 50%; background: #fdf0cc; }
+  .community-mobile-composer-copy { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 48px; padding: 8px 14px; border-radius: 18px; background: var(--off); }
+  .community-mobile-composer-copy strong, .community-mobile-composer-note { color: #6f687d; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; font-weight: 400; }
+  .community-mobile-composer-note { margin: 12px 0 0; }
+  .community-section-tabs button, .community-topic-toggle { border-radius: 14px; }
+  .community-feed-toolbar h2 { flex: 1 1 160px; align-self: center; margin: 0; font-size: 20px; font-weight: 750; }
+  .community-feed-toolbar .community-topic-toggle { order: 1; margin-inline-end: auto; }
   .community-page aside { display: none; }
   .community-page [aria-label="პოსტების თემები"],
   .community-page [aria-label="Post topics"] {
@@ -664,16 +684,7 @@
 }
 
 @media (max-width: 380px) {
-  .community-page .inner-container { width: calc(100% - 24px); }
-  .community-page .inner-nav { gap: 5px; }
-  .community-page .inner-logo { gap: 5px; }
-  .community-page .inner-logo .tuta-brand-mark { width: 36px; height: 36px; }
-  .community-page .inner-logo strong { font-size: 18px; }
-  .community-page .header-actions { gap: 4px; }
-  .community-page .header-sign-in,
-  .community-page .header-register { padding: 0 8px; font-size: 12px; }
-  .community-page .header-burger { width: 40px; height: 40px; flex-basis: 40px; }
-  .community-mobile-composer { gap: 9px; padding: 12px; }
+  .community-mobile-composer { gap: 9px; }
   .community-mobile-composer-copy strong { font-size: 14px; }
   .mobile-app-tabbar { padding-inline: 4px; }
   .mobile-app-tab-label { font-size: 9px; }

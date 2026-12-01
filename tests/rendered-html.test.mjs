@@ -75,6 +75,27 @@ test("mobile web profile follows the native shortcut order and preserves existin
   assert.match(styles, /\.profile-mobile-only \{ display: none; \}\s*@media \(max-width: 767px\) \{\s*\.web-profile/);
 });
 
+test("member web surfaces share the mobile header without changing their data sources", async () => {
+  const html = path => readFile(new URL(path, appRoot), "utf8");
+  const source = path => readFile(new URL(path, sourceRoot), "utf8");
+  const pages = await Promise.all([
+    "app/settings.html", "app/dashboard.html", "market.html", "market/orders.html", "app/notifications.html",
+  ].map(html));
+  for (const page of pages) assert.match(page, /class="inner-header(?: period-inner-header)? mobile-app-header/);
+  assert.match(pages[0], /web-profile/);
+  const [nativeHealth, webHealth, nativeMarket, webMarket, nativeFeed, webFeed, nativeAnnouncements, webAnnouncements] = await Promise.all([
+    "mobile/App.tsx", "app/use-health-state.ts", "mobile/src/MarketScreens.tsx", "components/marketplace.tsx",
+    "mobile/src/CommunityFeed.tsx", "app/community/community-page.tsx", "mobile/src/ServiceScreens.tsx", "components/member-announcements.tsx",
+  ].map(source));
+  for (const store of [nativeHealth, webHealth]) {
+    assert.match(store, /\.from\("health_state"\)\s*\.select\("payload,revision"\)/);
+    assert.match(store, /\.channel\(`health-state-\$\{userId\}`\)/);
+  }
+  for (const store of [nativeMarket, webMarket]) assert.ok(store.includes('"/api/market/products"'));
+  for (const store of [nativeFeed, webFeed]) assert.ok(store.includes('.from("community_posts")'));
+  for (const store of [nativeAnnouncements, webAnnouncements]) assert.ok(store.includes('"/api/notifications"'));
+});
+
 test("every bilingual shared service has a real built web page", async () => {
   const { serviceGroups, serviceCopyKey } = sourceModule("lib/service-directory.ts");
   const { getCopyText, emptyCopy } = sourceModule("lib/site-copy.ts");

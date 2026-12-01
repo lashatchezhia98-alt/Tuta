@@ -41,7 +41,7 @@ export default function MemberActivity() {
       <Link className="inner-logo" href="/"><BrandMark/><strong>{ka ? "თუთა" : "Tuta"}</strong></Link>
       <HeaderActions lang={lang} setLang={value => { localStorage.setItem("tuta-language", value); setLang(value); }}/>
     </div></header>
-    <main className="workspace">
+    <main className="workspace mobile-member-page">
       <div className="workspace-main">
         <h1>{ka ? "შეტყობინებები" : "Notifications"}</h1>
         {authError ? <p role="alert">{ka ? "ანგარიშთან დაკავშირება ვერ მოხერხდა." : "Could not connect to your account."}</p>

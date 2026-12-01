@@ -28,7 +28,7 @@ test('community switches to the existing article library without opening any pos
  view=render();
  assert.equal(select(view,'სტატიები').props['aria-pressed'],true);
  assert.equal(view.find(node=>node.type===Library).props.embedded,true);
- assert.ok(view.some(node=>node.props.hidden===true&&walk(node).some(child=>child.props.className==='community-mobile-composer')));
+ assert.ok(view.some(node=>node.props.hidden===true&&node.props.className==='community-posts-panel'));
  select(view,'პოსტები').props.onClick();
  assert.equal(render().find(node=>node.type===Library),undefined);
  library=false;

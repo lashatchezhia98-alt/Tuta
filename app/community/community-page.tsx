@@ -9,7 +9,7 @@ import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, UserRound, X } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { useSiteFeatures, useSiteFeaturesStatus } from "@/lib/site-features";
 import HeaderActions from "@/components/header-actions";
@@ -643,7 +643,7 @@ export default function CommunityPage() {
     );
   return (
     <main className="community-page min-h-screen bg-[#F9F8FC] text-[#1E1B2E]">
-      <header className="inner-header">
+      <header className="inner-header mobile-app-header">
         <div className="inner-container inner-nav">
           <Link href="/" className="inner-logo">
             <BrandMark />
@@ -661,9 +661,9 @@ export default function CommunityPage() {
       </header>
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[240px_minmax(0,1fr)]">
         <section className="community-mobile-heading" aria-labelledby="community-title">
-          <p className="community-mobile-kicker">TUTA · COMMUNITY</p>
+          <p className="community-mobile-kicker">{t("თუთას საზოგადოება", "TUTA COMMUNITY")}</p>
           <h1 id="community-title">{<SiteCopyText id="feed.title" lang={lang}/>}</h1>
-          {!showArticles && <p className="community-mobile-intro"><SiteCopyText id="feed.intro" lang={lang}/></p>}
+          {!showArticles && isMember && <p className="community-mobile-intro"><SiteCopyText id="feed.intro" lang={lang}/></p>}
         </section>
         <aside className="h-fit rounded-3xl bg-[#E3D8F1] p-6">
           <p className="text-xs font-bold uppercase tracking-widest">TUTA COMMUNITY</p>
@@ -677,7 +677,7 @@ export default function CommunityPage() {
         </aside>
         <div className="min-w-0">
         {features.library && (
-          <div role="group" aria-label={t("საზოგადოების სექციები", "Community sections")} className="mb-4 flex flex-wrap gap-2">
+          <div role="group" aria-label={t("საზოგადოების სექციები", "Community sections")} className="community-section-tabs mb-4 flex flex-wrap gap-2">
             {([['posts', 'პოსტები', 'Posts'], ['articles', 'სტატიები', 'Articles']] as const).map(([section, ka, en]) => (
               <button key={section} type="button" aria-pressed={section === (showArticles ? 'articles' : 'posts')}
                 onClick={() => setCommunitySection(section)} className="min-h-11 rounded-full border border-[#E6E2EC] bg-white px-5 font-semibold aria-pressed:border-[#806D9F] aria-pressed:bg-[#E3D8F1]">
@@ -687,32 +687,22 @@ export default function CommunityPage() {
           </div>
         )}
         {showArticles ? <CommunityLibrary lang={lang} embedded/> : null}
-        <div hidden={showArticles}>
-        <div className="community-mobile-heading mb-4">
-          {isMember ? (
+        <div className="community-posts-panel" hidden={showArticles}>
+        {isMember && !focusedPost ? <div className="community-mobile-heading mb-4">
             <button type="button" onClick={openNew} className="community-mobile-composer">
-              <span className="community-mobile-avatar" aria-hidden="true">{nameOf(session?.user.user_metadata || {})[0]?.toUpperCase() || "T"}</span>
+              <span className="community-mobile-avatar" aria-hidden="true"><UserRound size={21}/></span>
               <span className="community-mobile-composer-copy">
                 <strong>{t("რას გაუზიარებ სხვებს?", "What would you like to share?")}</strong>
-                <small>{t("მაქს. 200 სიტყვა · 1 ფოტო · აირჩიე თემა", "Up to 200 words · 1 photo · choose a topic")}</small>
               </span>
             </button>
-          ) : (
-            <Link href="/login" className="community-mobile-composer">
-              <span className="community-mobile-avatar" aria-hidden="true">↗</span>
-              <span className="community-mobile-composer-copy">
-                <strong>{t("შედი, რომ საზოგადოება ნახო", "Sign in to join the community")}</strong>
-                <small>{t("პოსტები მხოლოდ წევრებისთვისაა", "Posts are available to members only")}</small>
-              </span>
-            </Link>
-          )}
-        </div>
+            <p className="community-mobile-composer-note">{t("მაქს. 200 სიტყვა · 1 ფოტო · აირჩიე თემა", "Up to 200 words · 1 photo · choose a topic")}</p>
+          </div> : null}
         {!authReady ? (
           <section className="py-12 text-center">
             {t("იტვირთება…", "Loading…")}
           </section>
         ) : !isMember ? (
-          <section className="min-w-0 rounded-3xl border border-[#E6E2EC] bg-white p-8 sm:p-12">
+          <section className="community-guest-card min-w-0 rounded-3xl border border-[#E6E2EC] bg-white p-8 sm:p-12">
             <h2 className="text-2xl font-semibold">
               {<SiteCopyText id="feed.guestTitle" lang={lang}/>}
             </h2>
@@ -893,9 +883,10 @@ export default function CommunityPage() {
                 {notice}
               </p>
             ) : null}
-            <div className="mb-3 flex flex-wrap justify-between gap-2">
+            <div className="community-feed-toolbar mb-3 flex flex-wrap justify-between gap-2">
+              <h2 className="community-mobile-heading">{t("საზოგადოების პოსტები", "Community posts")}</h2>
               {!focusedPost && <button type="button"
-                className="min-h-11 rounded-full border border-[#D8CBE7] bg-white px-4 font-semibold"
+                className="community-topic-toggle min-h-11 rounded-full border border-[#D8CBE7] bg-white px-4 font-semibold"
                 aria-expanded={showTopicFilter}
                 aria-controls="community-topic-filters"
                 onClick={() => setShowTopicFilter(open => !open)}>

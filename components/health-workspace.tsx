@@ -82,8 +82,9 @@ export default function HealthWorkspace({
   const health = useHealthState();
   const ka = lang === "ka";
   const features = useSiteFeatures();
+  const periodSection = ["dashboard", "log", "insights"].includes(kind);
   return (
-    <section className={kind === "dashboard" ? "workspace period-dashboard" : "workspace"}>
+    <section className={kind === "dashboard" ? "workspace period-dashboard" : periodSection ? "workspace mobile-period-workspace" : "workspace"}>
       <nav
         className="workspace-nav"
         aria-label={ka ? "პირადი სივრცე" : "My space"}
@@ -103,7 +104,7 @@ export default function HealthWorkspace({
             </Link>
           ))}
       </nav>
-      {["dashboard", "log", "insights"].includes(kind) && <nav className="mobile-period-nav" aria-label={ka ? "პერიოდის სექციები" : "Period sections"}>
+      {periodSection && <nav className="mobile-period-nav" aria-label={ka ? "პერიოდის სექციები" : "Period sections"}>
         {workspaceNavigation.slice(1, 4).filter(([href]) => {
           const id = featureForRoute(href);
           return id && features[id];
