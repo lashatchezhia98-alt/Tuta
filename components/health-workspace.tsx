@@ -24,7 +24,8 @@ import {
 import { symptoms } from "../mobile/src/symptoms.mjs";
 import { healthReport, reminderCalendar, reminderLead, reminderRepeat } from "@/lib/health-report";
 import { sexualActivityOptions } from "@/mobile/src/sexual-activity";
-import { Check, ChevronDown, Heart, LockKeyhole, MoreHorizontal, ShieldCheck } from "lucide-react";
+import { Bell, CalendarDays, Check, ChevronDown, ChevronRight, Heart, LockKeyhole, Megaphone, MoreHorizontal, ReceiptText, ShieldCheck } from "lucide-react";
+import { visibleDestinations } from "@/mobile/src/navigation.mjs";
 import CycleOverview, { CalendarKeyMark } from "./cycle-overview";
 import CycleEducation from "./cycle-education";
 
@@ -198,6 +199,31 @@ export function ProfileHealthTools({ lang }: { lang: Lang }) {
   return <ProfileHealthActions key={session.user.id} data={data} save={save} error={error} lang={lang} period={features.period} reminders={features.notifications} accountDeletion={features["account-deletion"]}/>;
 }
 
+const profileShortcuts = {
+  notifications: { href: "/app/reminders", Icon: CalendarDays },
+  announcements: { href: "/app/notifications", Icon: Megaphone },
+  activity: { href: "/app/activity", Icon: Bell },
+  orders: { href: "/market/orders", Icon: ReceiptText },
+  "account-deletion": { href: "/app/account-deletion", Icon: LockKeyhole },
+} as const;
+
+function MobileProfileShortcuts({ lang, reminders, accountDeletion }: {
+  lang: Lang; reminders: boolean; accountDeletion: boolean;
+}) {
+  const destinations = visibleDestinations("profile", { notifications: reminders, "account-deletion": accountDeletion });
+  return <nav className="profile-mobile-only profile-shortcuts" aria-label={lang === "ka" ? "პროფილის ბმულები" : "Profile shortcuts"}>
+    {destinations.map(page => {
+      if (!Object.hasOwn(profileShortcuts, page.id)) return null;
+      const { href, Icon } = profileShortcuts[page.id as keyof typeof profileShortcuts];
+      return <Link key={page.id} href={href} className="profile-shortcut-row">
+        <span className="profile-shortcut-icon"><Icon size={24} aria-hidden="true"/></span>
+        <span>{lang === "ka" ? page.ka : page.en}</span>
+        <ChevronRight size={18} aria-hidden="true"/>
+      </Link>;
+    })}
+  </nav>;
+}
+
 function ProfileHealthActions({ data, save, error, lang, period, reminders, accountDeletion }: Props & {
   error: string; period: boolean; reminders: boolean; accountDeletion: boolean;
 }) {
@@ -227,15 +253,17 @@ function ProfileHealthActions({ data, save, error, lang, period, reminders, acco
       setPending(false);
     }
   }
-  return <section className="workspace-card">
-    <h2>{ka ? "მონაცემები და უსაფრთხოება" : "Data & safety"}</h2>
-    <div className="period-shortcuts">
+  return <>
+    <MobileProfileShortcuts lang={lang} reminders={reminders} accountDeletion={accountDeletion}/>
+    <section className="workspace-card profile-health-card">
+    <h2 className="profile-desktop-only">{ka ? "მონაცემები და უსაფრთხოება" : "Data & safety"}</h2>
+    <div className="period-shortcuts profile-desktop-only">
       <Link href="/app/activity">{ka ? "შეტყობინებები" : "Notifications"}</Link>
       {reminders && <Link href="/app/reminders">{ka ? "კალენდრის შეხსენებები" : "Calendar reminders"}</Link>}
       {accountDeletion && <Link href="/app/account-deletion">{ka ? "ანგარიშის წაშლის მოთხოვნა" : "Request account deletion"}</Link>}
     </div>
-    {period && <details ref={cycleSettings} id="cycle-settings" className="workspace-card">
-      <summary>{ka ? "ციკლის პარამეტრები" : "Cycle settings"}</summary>
+    {period && <details ref={cycleSettings} id="cycle-settings" className="workspace-card profile-cycle-settings">
+      <summary>{ka ? "ციკლის პარამეტრები" : "Cycle settings"}<ChevronRight className="profile-mobile-only" size={21} aria-hidden="true"/></summary>
       <form className="workspace-form" onSubmit={event => {
         event.preventDefault();
         const cycleLength = Number(length ?? data.cycleLength);
@@ -248,18 +276,23 @@ function ProfileHealthActions({ data, save, error, lang, period, reminders, acco
         <Link href="/app/dashboard#period-calendar">{ka ? "პერიოდის თარიღების რედაქტირება" : "Edit period dates"}</Link>
       </form>
     </details>}
+    <div className="profile-data-actions">
+    <h2 className="profile-mobile-only">{ka ? "მონაცემები და უსაფრთხოება" : "Data & safety"}</h2>
+    <p className="profile-mobile-only profile-data-note">{ka ? "ჯანმრთელობის ჩანაწერები დაცულ ანგარიშშია და აპსა და საიტს შორის სინქრონდება. ექსპორტი მხოლოდ შენი მოქმედებით ხდება." : "Health entries are stored in your private account and synced across apps and web. Exports happen only when you choose."}</p>
     <div className="workspace-row">
     <button type="button" disabled={pending || !!error} onClick={() => {
       if (window.confirm(ka ? "ფაილი პირად ჯანმრთელობის მონაცემებს შეიცავს. გინდა ჩამოტვირთვა?" : "This file contains private health data. Download it?"))
         download(JSON.stringify(data, null, 2), "tuta-health-export.json", "application/json");
-    }}>{ka ? "ჩემი მონაცემების ექსპორტი" : "Export my data"}</button>
+    }}>{ka ? "ჩემი მონაცემების ექსპორტი" : "Export my data"}<ChevronRight className="profile-mobile-only" size={20} aria-hidden="true"/></button>
+    <Link href="/privacy" className="profile-mobile-only profile-privacy-link">{ka ? "კონფიდენციალურობა" : "Privacy"}<ChevronRight size={20} aria-hidden="true"/></Link>
     <button type="button" disabled={pending || !!error} onClick={() => {
       if (!window.confirm(ka ? "პერიოდის, დღიურისა და ორსულობის ჩანაწერები ყველა მოწყობილობიდან წაიშლება. ანგარიშსა და შეკვეთებს ეს არ ეხება. ქმედება შეუქცევადია. გავაგრძელოთ?" : "Permanently delete period, journal and pregnancy entries across all devices? Your account and orders will remain.")) return;
       void persist({ version: 1, lang: data.lang, name: "", cycleLength: 28, periods: [], logs: [] }, true);
-    }}>{ka ? "ჯანმრთელობის ჩანაწერების წაშლა" : "Delete health entries"}</button>
+    }} className="profile-delete-entries">{ka ? "ჯანმრთელობის ჩანაწერების წაშლა" : "Delete health entries"}</button>
     </div>
     <p role="status">{error ? (ka ? "ჩანაწერები ვერ ჩაიტვირთა." : "Could not load your records.") : notice}</p>
-  </section>;
+    </div>
+  </section></>;
 }
 
 export function PeriodCalendar({ data, save, lang, birthDate }: Props) {

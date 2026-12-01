@@ -49,6 +49,32 @@ test("activity inbox is a separate member destination from announcements", async
   assert.notEqual(activity, notices);
 });
 
+test("mobile web profile follows the native shortcut order and preserves existing account actions", async () => {
+  const features = { period: true, notifications: true, "account-deletion": true };
+  let signedIn = true;
+  const { ProfileHealthTools } = sourceModule("components/health-workspace.tsx", {
+    "@/app/use-health-state": { useHealthState: () => ({ loaded: true, session: signedIn ? { user: { id: "fixture" } } : null, data: { cycleLength: 28, name: "Fixture" }, error: "" }) },
+    "@/lib/site-features": { useSiteFeatures: () => features },
+  });
+  const render = () => renderToStaticMarkup(createElement(ProfileHealthTools, { lang: "en" }));
+  const shortcuts = html => Array.from((html.match(/<nav class="profile-mobile-only profile-shortcuts"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "").matchAll(/href="([^"]+)"/g), match => match[1]);
+  const html = render();
+  assert.deepEqual(shortcuts(html), ["/app/reminders", "/app/notifications", "/app/activity", "/market/orders", "/app/account-deletion"]);
+  assert.match(html, /id="cycle-settings"[\s\S]*profile-data-actions[\s\S]*Export my data[\s\S]*href="\/privacy"[\s\S]*Delete health entries/);
+  features.notifications = false;
+  features["account-deletion"] = false;
+  assert.deepEqual(shortcuts(render()), ["/app/activity", "/market/orders"]);
+  signedIn = false;
+  assert.equal(render(), "");
+  const [settings, styles] = await Promise.all([
+    readFile(new URL("app/settings.html", appRoot), "utf8"),
+    readFile(new URL("app/workspace.css", sourceRoot), "utf8"),
+  ]);
+  assert.match(settings, /settings-workspace web-profile/);
+  assert.match(settings, /ჩემი პროფილი/);
+  assert.match(styles, /\.profile-mobile-only \{ display: none; \}\s*@media \(max-width: 767px\) \{\s*\.web-profile/);
+});
+
 test("every bilingual shared service has a real built web page", async () => {
   const { serviceGroups, serviceCopyKey } = sourceModule("lib/service-directory.ts");
   const { getCopyText, emptyCopy } = sourceModule("lib/site-copy.ts");

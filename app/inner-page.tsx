@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Megaphone } from "lucide-react";
+import { Bell, ChevronRight, Megaphone } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { CycleSettings, isoDate } from "../lib/cycle";
 import { getSupabaseBrowserClient } from "../lib/supabase-browser";
@@ -241,7 +241,22 @@ function AccountSettingsCard({lang}:{lang:Lang}){
     finally{setBusy(false)}
   }
   const nickname=session?.user.user_metadata?.nickname;
-  return <section className="account-settings"><div className="calculator-result"><small><SiteCopyText id="settings.account" lang={lang}/></small><h2>{session?.user.email||(ka?"სტუმრის რეჟიმი":"Guest mode")}</h2>{typeof nickname==="string"&&nickname.trim()&&<p><SiteCopyText id="settings.nickname" lang={lang}/>: {nickname}</p>}<p><SiteCopyText id="settings.storageNote" lang={lang}/></p>{session?<button type="button" disabled={busy} onClick={()=>void signOut()}>{busy?(ka?"მუშავდება…":"Please wait…"):(<SiteCopyText id="settings.signOut" lang={lang}/>)}</button>:<div className="account-settings-links"><a href="/login">{ka?"შესვლა":"Sign in"}</a><a href="/register">{ka?"რეგისტრაცია":"Create account"}</a></div>}{notice&&<p role="status">{notice}</p>}</div></section>;
+  const name = [session?.user.user_metadata?.first_name, session?.user.user_metadata?.last_name]
+    .filter((part): part is string => typeof part === "string" && Boolean(part.trim())).map(part => part.trim()).join(" ");
+  const guest = ka ? "სტუმრის რეჟიმი" : "Guest mode";
+  return <section className="account-settings"><div className="calculator-result">
+    <small className="profile-desktop-only"><SiteCopyText id="settings.account" lang={lang}/></small>
+    <h2 className="profile-desktop-only">{session?.user.email || guest}</h2>
+    {typeof nickname === "string" && nickname.trim() ? <p className="profile-desktop-only"><SiteCopyText id="settings.nickname" lang={lang}/>: {nickname}</p> : null}
+    <h2 className="profile-mobile-only profile-account-name">{session ? name || (ka ? "ჩემი ანგარიში" : "My account") : guest}</h2>
+    {session?.user.email ? <p className="profile-mobile-only profile-account-email">{session.user.email}</p> : null}
+    <p className={session ? "profile-desktop-only" : undefined}><SiteCopyText id="settings.storageNote" lang={lang}/></p>
+    {session ? <button className="profile-sign-out" type="button" disabled={busy} onClick={()=>void signOut()}>
+      <span>{busy ? (ka ? "მუშავდება…" : "Please wait…") : <SiteCopyText id="settings.signOut" lang={lang}/>}</span>
+      <ChevronRight className="profile-mobile-only" size={20} aria-hidden="true"/>
+    </button> : <div className="account-settings-links"><a href="/login">{ka ? "შესვლა" : "Sign in"}</a><a href="/register">{ka ? "რეგისტრაცია" : "Create account"}</a></div>}
+    {notice ? <p role="status">{notice}</p> : null}
+  </div></section>;
 }
 
 function DailyLog({lang,data,save}:{lang:Lang,data:HealthData,save:(next:HealthData)=>Promise<void>}){const ka=lang==="ka";const today=isoDate(new Date());const existing=data.logs.find(log=>log.date===today);const [mood,setMood]=useState(existing?.mood||"calm"),[energy,setEnergy]=useState(existing?.energy||3),[pain,setPain]=useState(existing?.pain||1),[flow,setFlow]=useState(existing?.flow||"light"),[notes,setNotes]=useState(existing?.notes||""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);useEffect(()=>{setMood(existing?.mood||"calm");setEnergy(existing?.energy||3);setPain(existing?.pain||1);setFlow(existing?.flow||"light");setNotes(existing?.notes||"")},[existing?.mood,existing?.energy,existing?.pain,existing?.flow,existing?.notes]);const [activityDraft,setActivityDraft]=useState<SexualActivity|""|null>(null);const activity=activityDraft??existing?.sexualActivity??"";const submit=async()=>{if(!Number.isInteger(energy)||!Number.isInteger(pain)||energy<1||energy>5||pain<1||pain>5){setNotice(ka?"შეიყვანე ქულა 1-დან 5-მდე.":"Choose a score from 1 to 5.");return}setBusy(true);try{const next=[...data.logs.filter(log=>log.date!==today),{date:today,mood,energy,pain,flow,symptoms:existing?.symptoms||[],notes,...(activity?{sexualActivity:activity}:{})}].sort((a,b)=>a.date.localeCompare(b.date));await save({...data,logs:next});setActivityDraft(null);setNotice(ka?"ბაზაში შენახულია ✓":"Saved to your account ✓")}catch{setNotice(ka?"შენახვა ვერ მოხერხდა. შეამოწმე კავშირი და სცადე თავიდან.":"Could not save. Check your connection and retry.")}finally{setBusy(false)}};const moods=[["happy",ka?"ბედნიერი":"Happy"],["calm",ka?"მშვიდი":"Calm"],["low",ka?"სევდიანი":"Low"],["tense",ka?"დაძაბული":"Tense"],["tired",ka?"დაღლილი":"Tired"]];const flows=[["spotting",ka?"ლაქები":"Spotting"],["light",ka?"მსუბუქი":"Light"],["medium",ka?"საშუალო":"Medium"],["heavy",ka?"ძლიერი":"Heavy"]];return <div className="calculator"><label>{ka?"განწყობა":"Mood"}<select value={mood} onChange={e=>setMood(e.target.value)}>{moods.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>{ka?"ენერგია (1–5)":"Energy (1–5)"}<input type="number" min="1" max="5" value={energy} onChange={e=>setEnergy(Number(e.target.value))}/></label><label>{ka?"ტკივილი (1–5)":"Pain (1–5)"}<input type="number" min="1" max="5" value={pain} onChange={e=>setPain(Number(e.target.value))}/></label><label>{ka?"ნაკადი":"Flow"}<select value={flow} onChange={e=>setFlow(e.target.value)}>{flows.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>{ka?"სქესობრივი აქტივობა (არასავალდებულო)":"Sexual activity (optional)"}<select value={activity} onChange={e=>{const value=e.target.value;setActivityDraft(isSexualActivity(value)?value:"")}}><option value="">{ka?"ჩანაწერის გარეშე":"No entry"}</option>{sexualActivityOptions.map(([id,a,b])=><option key={id} value={id}>{ka?a:b}</option>)}</select><small>{ka?"პირადი ჩანაწერია და პროგნოზს არ ცვლის.":"Private and does not change predictions."}</small></label><label>{ka?"შენიშვნა":"Notes"}<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label><button type="button" disabled={busy} onClick={()=>void submit()} style={{gridColumn:"1/-1",height:50,border:0,borderRadius:9,background:"var(--ink)",color:"white"}}>{busy?(ka?"ინახება…":"Saving…"):(ka?"დღის შენახვა":"Save today")}</button>{notice&&<p role="status">{notice}</p>}</div>}
@@ -255,7 +270,19 @@ export default function InnerPage({kind,doctorWorkspace=false}:{kind:PageKind;do
   const featureDisabled=featureId!==null&&!features[featureId];
   if(featureDisabled&&kind!=='consultation'&&featureStatus!=='ready')return <><InnerHeader lang={lang} setLang={setLang}/><main className="inner-container settings-workspace"><p role="status">{featureStatus==='loading'?(lang==='ka'?'პარამეტრები იტვირთება…':'Loading settings…'):(lang==='ka'?'პარამეტრები ვერ ჩაიტვირთა. სცადე განახლება.':'Could not load settings. Please retry.')}</p>{featureStatus==='error'&&<button type="button" onClick={()=>window.location.reload()}>{lang==='ka'?'განახლება':'Reload'}</button>}</main></>;
   if(kind==="login"||kind==="register"||kind==="forgot-password"||kind==="reset-password")return <AuthPage kind={kind} lang={lang}/>;
-  if(kind==='settings')return <><InnerHeader lang={lang} setLang={setLang}/><main className="inner-container settings-workspace"><h1><SiteCopyText id="settings.title" lang={lang}/></h1><AccountSettings lang={lang}/><ProfileHealthTools lang={lang}/><SiteSocialLinks lang={lang}/><p><a href="/forgot-password"><SiteCopyText id="settings.reset" lang={lang}/></a> · <a href="/privacy"><SiteCopyText id="settings.privacy" lang={lang}/></a></p></main></>;
+  if (kind === "settings") return <>
+    <InnerHeader lang={lang} setLang={setLang} periodStyle/>
+    <main className="inner-container settings-workspace web-profile">
+      <h1><span className="profile-desktop-only"><SiteCopyText id="settings.title" lang={lang}/></span><span className="profile-mobile-only">{lang === "ka" ? "ჩემი პროფილი" : "My profile"}</span></h1>
+      <AccountSettings lang={lang}/>
+      <ProfileHealthTools lang={lang}/>
+      <SiteSocialLinks lang={lang}/>
+      <nav className="profile-mobile-only profile-secondary-links" aria-label={lang === "ka" ? "სხვა სერვისები" : "Other services"}>
+        <a href="/consultation"><SiteCopyText id="settings.care" lang={lang}/></a><a href="/app/partners"><SiteCopyText id="settings.sharing" lang={lang}/></a>
+      </nav>
+      <p className="profile-support-links"><a href="/forgot-password"><SiteCopyText id="settings.reset" lang={lang}/></a><span className="profile-support-privacy"> · <a href="/privacy"><SiteCopyText id="settings.privacy" lang={lang}/></a></span></p>
+    </main>
+  </>;
   if(["dashboard","log","insights","report","reminders"].includes(kind))return featureDisabled?<UnavailableFeature lang={lang}/>:<><InnerHeader lang={lang} setLang={setLang} consult={features.doctorConsultation} periodStyle/><HealthWorkspace kind={kind} lang={lang}/></>;
   return <>
     <InnerHeader lang={lang} setLang={setLang} consult={features.doctorConsultation} showActions={kind!=="admin"}/>
