@@ -421,6 +421,7 @@ function Shell() {
     const generation = epoch.current,
       token = ++saveToken.current;
     saving.current = true;
+    readSequence.current++;
     try {
       if (!validData(next)) throw new Error("Invalid health data");
       const userId = session.user.id;
@@ -432,7 +433,9 @@ function Shell() {
           .select("revision")
           .single();
         row = result.data;
-        if (result.error) throw result.error;
+        // A concurrent first save already created this account's only row.
+        // Reload it instead of overwriting it or reporting a connection error.
+        if (result.error && result.error.code !== "23505") throw result.error;
       } else {
         const result = await supabase
           .from("health_state")
@@ -452,12 +455,13 @@ function Shell() {
         return false;
       if (!row) {
         await refresh(userId);
-        if (generation === epoch.current)
+        if (generation === epoch.current && activeUser.current === userId)
           setProblem(
             "ჩანაწერი სხვა მოწყობილობაზე შეიცვალა. მონაცემები განახლდა; სცადე თავიდან. / Records changed elsewhere. Review the latest data and retry.",
           );
         return false;
       }
+      readSequence.current++;
       revision.current = Number(row.revision);
       setData(next);
       setProblem("");

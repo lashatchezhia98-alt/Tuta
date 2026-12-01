@@ -32,7 +32,33 @@ export function useHealthState(){
    window.addEventListener("online",sync);
    return()=>{active=false;window.removeEventListener("focus",sync);window.removeEventListener("online",sync);void client.removeChannel(channel)};
  },[session?.user.id,refresh]);
- const save=async(next:HealthData)=>{const userId=session?.user.id,epoch=generation.current;if(!userId||userRef.current!==userId||!loaded||error)throw new Error("Account records are not ready");if(!valid(next))throw new Error("Invalid health data");if(saving.current)throw new Error("Save already in progress");const token={};saveToken.current=token;saving.current=true;readSequence.current++;try{const client=getSupabaseBrowserClient();let row;if(revision.current===null){const result=await client.from("health_state").insert({user_id:userId,payload:next,revision:1}).select("revision").single();if(result.error)throw result.error;row=result.data}else{const result=await client.from("health_state").update({payload:next,revision:revision.current+1,updated_at:new Date().toISOString()}).eq("user_id",userId).eq("revision",revision.current).select("revision").maybeSingle();if(result.error)throw result.error;row=result.data}if(userRef.current!==userId||generation.current!==epoch)throw new Error("Account changed during save");if(!row){await refresh(userId);throw new Error("Records changed on another device. Review the latest entries and retry.")}readSequence.current++;revision.current=Number(row.revision);setData(next);setError("")}finally{if(saveToken.current===token){saving.current=false;saveToken.current=null}}};
+ const save=async(next:HealthData)=>{
+   const userId=session?.user.id,epoch=generation.current;
+   if(!userId||userRef.current!==userId||!loaded||error)throw new Error("Account records are not ready");
+   if(!valid(next))throw new Error("Invalid health data");
+   if(saving.current)throw new Error("Save already in progress");
+   const token={};saveToken.current=token;saving.current=true;readSequence.current++;
+   try{
+     const client=getSupabaseBrowserClient();
+     let row;
+     if(revision.current===null){
+       const result=await client.from("health_state").insert({user_id:userId,payload:next,revision:1}).select("revision").single();
+       // Treat two competing first saves like any other revision conflict.
+       if(result.error&&result.error.code!=="23505")throw result.error;
+       row=result.data;
+     }else{
+       const result=await client.from("health_state").update({payload:next,revision:revision.current+1,updated_at:new Date().toISOString()}).eq("user_id",userId).eq("revision",revision.current).select("revision").maybeSingle();
+       if(result.error)throw result.error;
+       row=result.data;
+     }
+     if(userRef.current!==userId||generation.current!==epoch)throw new Error("Account changed during save");
+     if(!row){
+       await refresh(userId);
+       throw new Error("ჩანაწერი სხვა მოწყობილობაზე შეიცვალა. გადაამოწმე განახლებული მონაცემები და სცადე ხელახლა. / Records changed on another device. Review the latest entries and retry.");
+     }
+     readSequence.current++;revision.current=Number(row.revision);setData(next);setError("");
+   }finally{if(saveToken.current===token){saving.current=false;saveToken.current=null}}
+ };
  const importLegacy=async()=>{if(!legacy)return;const periods=new Map(data.periods.map(p=>[p.start,p]));legacy.periods.forEach(p=>{if(!periods.has(p.start))periods.set(p.start,p)});const logs=new Map(data.logs.map(l=>[l.date,l]));legacy.logs.forEach(l=>{if(!logs.has(l.date))logs.set(l.date,l)});await save({...data,cycleLength:data.periods.length?data.cycleLength:legacy.cycleLength,periods:[...periods.values()].sort((a,b)=>a.start.localeCompare(b.start)),logs:[...logs.values()].sort((a,b)=>a.date.localeCompare(b.date))});["tuta-cycle-settings","tuta-cycle-history","tuta-daily-logs"].forEach(key=>localStorage.removeItem(key));setLegacy(null)};
  return {session,data,loaded:loaded&&(!session||userRef.current===session.user.id),error,legacy,save,importLegacy};
 }

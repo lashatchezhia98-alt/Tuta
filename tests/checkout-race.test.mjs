@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { sourceModule } from "./source-loader.mjs";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 
 test("the returned order is scoped to the signed-in account and is not paginated", async () => {
   const owned = "tuta-market-12345678-1234-4234-8234-123456789abc";
@@ -56,7 +58,8 @@ test("Premium and Market return the unsigned Flitt checkout URL without marking 
         }) }) };
       }
       const updated = { eq: () => updated, in: () => updated, select: () => updated, maybeSingle: async () => ({ data: { order_id: orders.at(-1).order_id } }) };
-      return { insert: async (order) => { orders.push({ table, ...order }); return {}; }, update: () => updated };
+      const lookup = { eq: () => lookup, in: () => lookup, maybeSingle: async () => ({ data: null }) };
+      return { select: () => lookup, insert: async (order) => { orders.push({ table, ...order }); return {}; }, update: () => updated };
     },
   };
   const dependencies = {
@@ -122,7 +125,11 @@ test("market checkout rejects missing phone, stale fees and insufficient stock b
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
   let stock = 0;
   const admin = {from(table) {
-    assert.equal(table, "market_products", "an invalid request must not create an order");
+    if (table === "market_orders") {
+      const lookup = { eq: () => lookup, in: () => lookup, maybeSingle: async () => ({ data: null }) };
+      return { select: () => lookup, insert: () => assert.fail("an invalid request must not create an order") };
+    }
+    assert.equal(table, "market_products");
     return {select:()=>({in:async()=>({data:[{id,name:"Fixture",is_active:true,price_tetri:100,stock_quantity:stock}]})})};
   }};
   const route = sourceModule("app/api/market/checkout/route.ts",{
@@ -139,6 +146,137 @@ test("market checkout rejects missing phone, stale fees and insufficient stock b
   const changedTotal = await checkout({recipientPhone:"555010101",deliveryFeeTetri:325,expectedTotalTetri:400});
   assert.equal(changedTotal.status,409);
   assert.match((await changedTotal.json()).error,/total changed/);
+});
+
+function marketCheckoutFixture({ stock = 10 } = {}) {
+  const id = "12345678-1234-4234-8234-123456789abc";
+  const url = "https://pay.flitt.com/merchants/test/index.html?token=fixture";
+  const flitt = sourceModule("lib/flitt.ts");
+  const orders = [], payments = [];
+  class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+  const admin = { from(table) {
+    if (table === "market_products") return { select: () => ({ in: async () => ({
+      data: [{ id, name: "Fixture", price_tetri: 100, is_active: true, stock_quantity: stock }],
+    }) }) };
+    assert.equal(table, "market_orders");
+    const filters = [];
+    let update;
+    const chain = {
+      eq(k, v) { filters.push(row => row[k] === v); return chain; },
+      in(k, values) { filters.push(row => values.includes(row[k])); return chain; },
+      is(k, v) { return chain.eq(k, v); },
+      select() { return chain; },
+      update(value) { update = value; return chain; },
+      async insert(value) {
+        const quantity = value.items[0].quantity;
+        if (stock < quantity) return { error: { code: "P0001" } };
+        if (orders.some(row => row.user_id === value.user_id &&
+          row.checkout_fingerprint === value.checkout_fingerprint && ["pending", "created", "processing"].includes(row.status))) {
+          return { error: { code: "23505" } };
+        }
+        stock -= quantity;
+        orders.push({ ...value, checkout_url: null, created_at: new Date().toISOString() });
+        return { error: null };
+      },
+      async maybeSingle() {
+        const row = orders.find(row => filters.every(filter => filter(row)));
+        if (row && update) Object.assign(row, update);
+        return { data: row ?? null };
+      },
+    };
+    return chain;
+  } };
+  let makeCheckout = async () => url;
+  const route = sourceModule("app/api/market/checkout/route.ts", {
+    "@/lib/platform-server": { ApiError, requireUser: async request => ({ user: { id: request.headers.get("x-test-user") } }), requireFeature: async () => ({}), checked: r => { if (r.error) throw r.error; return r.data; }, failure: e => Response.json({ error: e.message }, { status: e.status ?? 503 }) },
+    "@/lib/flitt": { ...flitt, flittEnvironment: () => ({ admin }), bearerToken: () => "fixture", createFlittCheckout: async params => { payments.push(params); return await makeCheckout(); } },
+  });
+  const checkout = (overrides = {}, account = "account") => route.POST(new Request("https://tutahealth.ge/api/market/checkout", {
+    method: "POST", headers: { "x-test-user": account }, body: JSON.stringify({
+      recipientName: "Fixture", recipientPhone: "+995 555 010 101", address: "Test address", items: [{ productId: id, quantity: 1 }], ...overrides,
+    }),
+  }));
+  return { id, url, orders, payments, checkout, stock: () => stock, provider: fn => { makeCheckout = fn; } };
+}
+
+test("concurrent market checkout reserves stock and creates a provider session only once", async () => {
+  for (const initialStock of [1, 10]) {
+    const f = marketCheckoutFixture({ stock: initialStock });
+    const provider = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    f.provider(() => { entered.resolve(); return provider.promise; });
+    const request = f.checkout({ returnTo: "app" });
+    const parallel = f.checkout({ items: [{ productId: f.id.toUpperCase(), quantity: 1 }] });
+    await Promise.race([entered.promise, request.then(() => assert.fail("provider was not called"))]);
+    const blocked = await parallel;
+    assert.equal(blocked.status, 409);
+    assert.match((await blocked.json()).error, /already in progress/);
+    provider.resolve(f.url);
+    const first = await (await request).json();
+    assert.equal(first.checkoutUrl, f.url);
+    assert.deepEqual(await (await f.checkout()).json(), first, "resume even if the original order reserved the last unit");
+    assert.equal(f.orders.length, 1);
+    assert.equal(f.payments.length, 1);
+    assert.equal(f.stock(), initialStock - 1);
+  }
+});
+
+test("market checkout checks ownership, normalized line items and changed price before reusing a link", async () => {
+  const f = marketCheckoutFixture();
+  const first = await (await f.checkout({ items: [{ productId: f.id, quantity: 2 }], expectedTotalTetri: 200 })).json();
+  const split = { items: [{ productId: f.id, quantity: 1 }, { productId: f.id.toUpperCase(), quantity: 1 }] };
+  assert.equal((await f.checkout({ ...split, expectedTotalTetri: 201 })).status, 409);
+  assert.deepEqual(await (await f.checkout({ ...split, expectedTotalTetri: 200 })).json(), first);
+  const other = await (await f.checkout({ ...split, expectedTotalTetri: 200 }, "another-account")).json();
+  assert.notEqual(other.orderId, first.orderId);
+  f.orders[0].status = "processing";
+  assert.equal((await f.checkout(split)).status, 409, "do not reopen a processing payment");
+  f.orders[0].status = "declined";
+  assert.notEqual((await (await f.checkout(split)).json()).orderId, first.orderId);
+  assert.equal(f.payments.length, 3);
+});
+
+test("a phone that loses the first health save reloads and retries without overwriting the other record", async () => {
+  const source = readFileSync(new URL("../mobile/App.tsx", import.meta.url), "utf8");
+  const saveSource = source.slice(source.indexOf("  const save = async (next: Data) => {"), source.indexOf("  const importLegacy = async () => {"));
+  const names = ["session", "supabase", "saving", "healthError", "loadedUser", "epoch", "saveToken", "readSequence", "validData", "revision", "activeUser", "refresh", "setProblem", "setData"];
+  const makeSave = new Function(...names, ts.transpile(saveSource, { target: ts.ScriptTarget.ES2022 }) + "\nreturn save;");
+  let row;
+  const supabase = { from(table) {
+    assert.equal(table, "health_state");
+    return {
+      insert(next) { return { select: () => ({ single: async () => {
+        if (row) return { data: null, error: { code: "23505" } };
+        row = next;
+        return { data: { revision: row.revision }, error: null };
+      } }) }; },
+      update(next) {
+        const chain = { eq(key, value) { if (key === "revision") assert.equal(value, row.revision); return chain; }, select: () => chain, async maybeSingle() {
+          row = { ...row, ...next };
+          return { data: { revision: row.revision }, error: null };
+        } };
+        return chain;
+      },
+    };
+  } };
+  const phone = () => {
+    const ref = current => ({ current });
+    const revision = ref(null), loaded = ref(null), message = ref("");
+    const save = makeSave({ user: { id: "qa" } }, supabase, ref(false), ref(false), "qa", ref(0), ref(0), ref(0), () => true, revision, ref("qa"),
+      async () => { loaded.current = row.payload; revision.current = row.revision; }, value => { message.current = value; }, value => { loaded.current = value; });
+    return { save, loaded, message };
+  };
+  const a = phone(), b = phone();
+  const first = { periods: [{ start: "2026-10-31", duration: 4 }] };
+  const draft = { start: "2026-11-28", duration: 3 };
+  assert.equal(await a.save(first), true);
+  assert.equal(await b.save({ periods: [draft] }), false);
+  assert.deepEqual(b.loaded.current, first);
+  assert.match(b.message.current, /Records changed elsewhere/);
+  assert.deepEqual(row.payload, first);
+  assert.equal(await b.save({ periods: [...b.loaded.current.periods, draft] }), true);
+  assert.deepEqual(row.payload.periods, [...first.periods, draft]);
+  assert.equal(row.revision, 2);
 });
 
 test("Flitt's mobile return uses POST-to-GET, opens the correct screen, and ignores payment data", async () => {
