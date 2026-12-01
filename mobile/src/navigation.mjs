@@ -126,7 +126,7 @@ export const destinations = [
     group: "profile",
     ka: "თუთას განცხადებები",
     en: "Tuta announcements",
-    icon: "bell",
+    icon: "megaphone",
     feature: "notifications",
   },
   {

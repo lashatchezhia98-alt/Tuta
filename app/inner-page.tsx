@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Bell, Megaphone } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { CycleSettings, isoDate } from "../lib/cycle";
 import { getSupabaseBrowserClient } from "../lib/supabase-browser";
@@ -209,7 +210,11 @@ function AppDashboard({kind,lang}:{kind:PageKind,lang:Lang}){
 function FeatureAppPage({kind,lang,data,save}:{kind:PageKind,lang:Lang,data:HealthData,save:(next:HealthData)=>Promise<void>}){if(kind==="log")return <DailyLog lang={lang} data={data} save={save}/>;if(kind==="settings")return <AccountSettings lang={lang}/>;if(kind==="insights"){const model=forecast(data.periods,data.cycleLength);const avg=Math.round(model.averageLength);return <div className="app-content-cards"><article><small>{lang==="ka"?"საშუალო ციკლი":"Average cycle"}</small><strong>{avg} {lang==="ka"?"დღე":"days"}</strong></article><article><small>{lang==="ka"?"ჩანაწერები":"Daily logs"}</small><strong>{data.logs.length}</strong></article><article><small>{lang==="ka"?"სტატუსი":"Status"}</small><strong>{model.reliability==="limited"?(lang==="ka"?"არასაკმარისი ისტორია":"Limited history"):model.reliability==="low"?(lang==="ka"?"ცვალებადი":"Variable"):(lang==="ka"?"ისტორია თანმიმდევრულია":"Consistent history")}</strong></article></div>};return <div className="app-content-cards"><article><small>{lang==="ka"?"შემდეგი ნაბიჯი":"Next step"}</small><strong>{lang==="ka"?"დაამატე ციკლი":"Add a cycle"}</strong></article></div>}
 
 function AccountSettings({lang}:{lang:Lang}){
-  return <><AccountSettingsCard lang={lang}/><nav className="account-history-links" aria-label={lang==='ka'?'არსებული სერვისების მართვა':'Manage existing services'}><a href="/app/notifications">{lang==='ka'?'შეტყობინებები':'Announcements'}</a><a href="/consultation"><SiteCopyText id="settings.care" lang={lang}/></a><a href="/app/partners"><SiteCopyText id="settings.sharing" lang={lang}/></a><a href="/market/orders"><SiteCopyText id="settings.orderHistory" lang={lang}/></a></nav></>;
+  return <><AccountSettingsCard lang={lang}/><nav className="account-history-links" aria-label={lang==='ka'?'არსებული სერვისების მართვა':'Manage existing services'}>
+    <a href="/app/notifications"><Megaphone size={18} aria-hidden="true"/>{lang==='ka'?'თუთას განცხადებები':'Tuta announcements'}</a>
+    <a href="/app/activity"><Bell size={18} aria-hidden="true"/>{lang==='ka'?'შეტყობინებები':'Notifications'}</a>
+    <a href="/consultation"><SiteCopyText id="settings.care" lang={lang}/></a><a href="/app/partners"><SiteCopyText id="settings.sharing" lang={lang}/></a><a href="/market/orders"><SiteCopyText id="settings.orderHistory" lang={lang}/></a>
+  </nav></>;
 }
 function AccountSettingsCard({lang}:{lang:Lang}){
   const [session,setSession]=useState<Session|null>(null);

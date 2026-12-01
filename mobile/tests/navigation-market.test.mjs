@@ -101,6 +101,14 @@ test("services are a separate menu destination, not a primary tab", () => {
       `Missing page ${id}`,
     );
 });
+test("profile announcements and personal notifications use different icons", () => {
+  const profile = visibleDestinations("profile", { notifications: true });
+  assert.equal(profile.find(page => page.id === "announcements").icon, "megaphone");
+  assert.equal(profile.find(page => page.id === "activity").icon, "bell");
+  const settings = readFileSync(new URL("../../app/inner-page.tsx", import.meta.url), "utf8");
+  assert.match(settings, /href="\/app\/notifications"><Megaphone/);
+  assert.match(settings, /href="\/app\/activity"><Bell/);
+});
 test("disabled services hide entry points but never hide cancellation/consent/history", () => {
   assert.equal(pageAllowed("market", {}), false);
   assert.equal(pageAllowed("log", {}), false);

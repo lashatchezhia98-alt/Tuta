@@ -46,7 +46,7 @@ type Product = {
 type Cart = {
   rows: Row[];
   ready: boolean;
-  change: (id: string, delta: number) => void;
+  change: (id: string, delta: number, stockLimit?: number) => void;
   update: (change: (state: CartState) => CartState) => Promise<void>;
   read: () => CartState;
 };
@@ -89,8 +89,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       value={{
         rows: state.rows,
         ready,
-        change: (id, delta) =>
-          void update(current => replaceCartRows(current, changeCart(current.rows, id, delta))),
+        change: (id, delta, stockLimit = 20) =>
+          void update(current => {
+            const quantity = current.rows.find(row => row.id === id)?.quantity ?? 0;
+            if (delta > 0 && quantity + delta > Math.min(20, stockLimit)) return current;
+            return replaceCartRows(current, changeCart(current.rows, id, delta));
+          }),
         read,
         update,
       }}
@@ -150,6 +154,7 @@ const categories = [
   ["accessories", "აქსესუარები", "Accessories"],
 ];
 type Nav = { lang: Lang; onNavigate: (tab: Tab) => void };
+const catalogQuantityButton = { minWidth: 46, alignItems: "center" as const };
 function Gallery({ product }: { product: Product }) {
   const [width, setWidth] = useState(0);
   const images = product.image_urls?.length
@@ -231,7 +236,19 @@ export function MarketScreen({ lang, onNavigate }: Nav) {
       {Boolean(notice) && <T accessibilityLiveRegion="polite">{notice}</T>}
       {resource.data?.products
         .filter((p) => !filter || p.category === filter)
-        .map((p) => (
+        .map((p) => {
+          const quantity = quantities.get(p.id) ?? 0;
+          const stockLimit = p.stock_quantity ?? 20;
+          const canAdd = cart.ready && quantity < Math.min(20, stockLimit);
+          const add = () => {
+            if (!canAdd || (!quantity && cart.rows.length >= 20)) return;
+            cart.change(p.id, 1, stockLimit);
+            setNotice(ka ? "დაემატა კალათაში" : "Added to cart");
+          };
+          const removeLabel = quantity === 1
+            ? (ka ? "კალათიდან ამოღება" : "Remove from cart")
+            : (ka ? "რაოდენობის შემცირება" : "Decrease quantity");
+          return (
           <View key={p.id} style={s.card}>
             <Gallery product={p} />
             <T weight="bold" style={{ fontSize: 21 }}>
@@ -241,21 +258,33 @@ export function MarketScreen({ lang, onNavigate }: Nav) {
             <T weight="bold" style={{ fontSize: 22, marginBottom: 16 }}>
               {(p.price_tetri / 100).toFixed(2)} ₾
             </T>
-            <CTA
-              disabled={
-                !cart.ready ||
-                (quantities.get(p.id) ?? 0) >= Math.min(20, p.stock_quantity ?? 20) ||
-                (!cart.rows.some((r) => r.id === p.id) &&
-                  cart.rows.length >= 20)
-              }
-              title={p.stock_quantity === 0 ? (ka ? "მარაგში არ არის" : "Out of stock") : `${ka ? "კალათაში დამატება" : "Add to cart"}${quantities.has(p.id) ? ` · ${quantities.get(p.id)}` : ""}`}
-              onPress={() => {
-                cart.change(p.id, 1);
-                setNotice(ka ? "დაემატა კალათაში" : "Added to cart");
-              }}
-            />
+            {quantity > 0 ? (
+              <View style={s.row}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${removeLabel}: ${p.name}`}
+                  disabled={!cart.ready} style={[s.chip, catalogQuantityButton]}
+                  onPress={() => {
+                    if (!cart.ready) return;
+                    cart.change(p.id, -1);
+                    setNotice(quantity === 1 ? (ka ? "ამოღებულია კალათიდან" : "Removed from cart") : "");
+                  }}>
+                  <T weight="bold" style={{ fontSize: 20 }}>−</T>
+                </Pressable>
+                <T weight="bold" accessibilityLiveRegion="polite" style={{ textAlign: "center", minWidth: 32 }}>{quantity}</T>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${ka ? "რაოდენობის გაზრდა" : "Increase quantity"}: ${p.name}`}
+                  accessibilityState={{ disabled: !canAdd }} disabled={!canAdd}
+                  style={[s.chip, catalogQuantityButton, !canAdd && { opacity: 0.45 }]} onPress={add}>
+                  <T weight="bold" style={{ fontSize: 20 }}>+</T>
+                </Pressable>
+                {p.stock_quantity === 0 ? <T style={[s.muted, { flex: 1 }]}>{ka ? "მარაგში არ არის" : "Out of stock"}</T> : null}
+              </View>
+            ) : (
+              <CTA disabled={!canAdd || cart.rows.length >= 20}
+                title={p.stock_quantity === 0 ? (ka ? "მარაგში არ არის" : "Out of stock") : (ka ? "კალათაში დამატება" : "Add to cart")}
+                onPress={add}/>
+            )}
           </View>
-        ))}
+          );
+        })}
       {resource.data && !resource.data.products.length && (
         <View style={s.card}>
           <T>

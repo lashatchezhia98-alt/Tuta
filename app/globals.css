@@ -135,6 +135,10 @@ footer{background:var(--ink);color:white}.footer-grid{display:grid;grid-template
 .market-product-info>div{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
 .market-product-info>div strong{font-size:17px;white-space:nowrap}
 .market-product-info button,.market-pay-button{min-height:44px;padding:0 15px;border:0;border-radius:9px;background:var(--ink);color:#fff;font:inherit;font-size:11px;font-weight:750;cursor:pointer}
+.market-product-stepper{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.market-product-info .market-product-stepper button{width:44px;flex:0 0 44px;padding:0;font-size:20px}
+.market-product-info .market-product-stepper .market-product-minus{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.market-product-stepper .market-cart-count{margin-inline-start:0}
 .market-empty{max-width:620px;margin:25px auto;padding:42px 20px;text-align:center;border:1px solid var(--line);border-radius:18px;background:#fff}
 .market-empty>span{color:#b9a1d2;font-size:32px}
 .market-empty h2{margin:12px 0;font-size:22px}

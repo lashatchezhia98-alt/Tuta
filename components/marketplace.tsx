@@ -560,7 +560,13 @@ export default function Marketplace({ lang }: { lang: Lang }) {
           </p>
         ) : visibleProducts.length ? (
           <section className="market-product-grid">
-            {visibleProducts.map((product) => (
+            {visibleProducts.map((product) => {
+              const count = quantities.get(product.id) ?? 0;
+              const canAdd = !busy && count < Math.min(20, product.stock_quantity ?? 20);
+              const removeLabel = count === 1
+                ? (ka ? "კალათიდან ამოღება" : "Remove from cart")
+                : (ka ? "რაოდენობის შემცირება" : "Decrease quantity");
+              return (
               <article className="market-product-card" key={product.id}>
                 <ProductGallery product={product} lang={lang} />
                 <div className="market-product-info">
@@ -575,19 +581,32 @@ export default function Marketplace({ lang }: { lang: Lang }) {
                   <p>{product.description}</p>
                   <div>
                     <strong>{(product.price_tetri / 100).toFixed(2)} ₾</strong>
-                    <button
+                    {count > 0 ? (
+                      <div className="market-product-stepper">
+                        <button type="button" className="market-product-minus" disabled={busy}
+                          aria-label={`${removeLabel}: ${product.name}`} onClick={() => {
+                            if (pendingCheckout.current) return;
+                            quantity(product.id, -1);
+                            setNotice(count === 1 ? (ka ? "ამოღებულია კალათიდან." : "Removed from cart.") : "");
+                          }}>−</button>
+                        <span className="market-cart-count" aria-live="polite">{count}</span>
+                        <button type="button" disabled={!canAdd} onClick={() => add(product)}
+                          aria-label={`${ka ? "რაოდენობის გაზრდა" : "Increase quantity"}: ${product.name}`}>+</button>
+                      </div>
+                    ) : <button
                       type="button"
                       onClick={() => add(product)}
-                      disabled={(quantities.get(product.id) ?? 0) >= Math.min(20, product.stock_quantity ?? 20)}
+                      disabled={!canAdd}
                       aria-label={product.stock_quantity === 0 ? (ka ? "მარაგში არ არის" : "Out of stock") : `${addLabel}: ${product.name}`}
                     >
                       {product.stock_quantity === 0 ? (ka ? "მარაგში არ არის" : "Out of stock") : <SiteCopyText id="market.add" lang={lang}/>}
-                      {quantities.has(product.id) && <span className="market-cart-count">{quantities.get(product.id)}</span>}
-                    </button>
+                    </button>}
+                    {count > 0 && product.stock_quantity === 0 ? <small>{ka ? "მარაგში არ არის" : "Out of stock"}</small> : null}
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </section>
         ) : (
           <div className="market-empty">

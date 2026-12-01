@@ -64,6 +64,34 @@ test('native cart opens with saved items before or without a matching catalog re
   assert.equal(nodes(tree,'image')[0].props.source.uri,stock===2?'primary.png':'legacy.png');
  }
 });
+test('native market product can be reduced in place, even after stock runs out',()=>{
+ const {changeCart}=sourceModule('mobile/src/market-model.mjs');
+ const product={id:'product',name:'Care item',price_tetri:100,stock_quantity:2};
+ const cart={rows:[],ready:true,change(id,delta){cart.rows=changeCart(cart.rows,id,delta)}};
+ const {MarketScreen,MarketCartDock}=sourceModule('mobile/src/MarketScreens.tsx',{
+  react:{createContext:()=>({}),useContext:()=>cart,useState:value=>[value,()=>{}]},
+  'react-native':{View:'view',Pressable:'press',ScrollView:'scroll',TextInput:'input',Image:'image'},
+  '@react-native-async-storage/async-storage':{},'expo-location':{},
+  './ui':{C:{},s:{},T:'text',CTA:'cta',Chip:'chip',FieldLabel:'label'},'./api':{},'./open-payment-checkout':{},
+  './useResource':{useResource:()=>({data:{products:[product]}})},'./ServiceScreens':{ResourceStatus:'status'}
+ });
+ const walk=node=>!node?.props?[]:[node,...[node.props.children].flat(Infinity).flatMap(walk)];
+ const render=()=>walk(MarketScreen({lang:'en',onNavigate(){}}));
+ const button=label=>render().find(node=>node.props.accessibilityLabel===`${label}: Care item`);
+ const add=()=>render().find(node=>node.type==='cta'&&node.props.title==='Add to cart');
+ assert.equal(button('Remove from cart'),undefined);
+ add().props.onPress();
+ button('Increase quantity').props.onPress();
+ assert.equal(cart.rows[0].quantity,2);
+ assert.equal(button('Increase quantity').props.disabled,true);
+ product.stock_quantity=0;
+ assert.equal(button('Decrease quantity').props.disabled,false);
+ button('Decrease quantity').props.onPress();
+ assert.equal(cart.rows[0].quantity,1);
+ button('Remove from cart').props.onPress();
+ assert.deepEqual(cart.rows,[]);
+ assert.equal(MarketCartDock({lang:'en',onOpen(){}}),null);
+});
 test('cycle settings accepts a cleared number field without saving a zero',async()=>{
  const slots=[],writes=[];let cursor=0;
  const react={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],value=>{slots[i]=value}]},useRef:()=>({current:null}),useEffect(){}};
@@ -278,7 +306,27 @@ test('market cart starts without a fabricated pin, clamps plus buttons to 20 and
  const Component=sourceModule('components/marketplace.tsx',{react,'@/components/site-copy-provider':{useSiteCopyText:()=>'Add to cart'}}).default;
  const nodes=(tree,type)=>!tree||typeof tree!=='object'?[]:[...(tree.type===type?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(node=>nodes(node,type))];
  const render=()=>{cursor=0;effects.length=0;return Component({lang:'en'})};
- try{render();assert.equal(state[6],null);state[0]=[{id:'product',name:'Care item',description:'Test',category:'period-care',price_tetri:100}];state[1]=false;const add=nodes(render(),'button').find(b=>b.props['aria-label']==='Add to cart: Care item');const unsubscribe=effects[1]();try{add.props.onClick();for(let i=0;i<25;i++){const plus=nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity');plus.props.onClick()}assert.equal(state[3][0].quantity,20);assert.equal(nodes(render(),'button').find(b=>b.props['aria-label']==='Increase quantity').props.disabled,true);const saved=JSON.parse(storage.at(-1));assert.deepEqual(saved,{rows:[{id:'product',quantity:20}],pending:[]});assert.ok(!storage.join('').includes('recipient'))}finally{unsubscribe()}}finally{globalThis.localStorage=previous;globalThis.window=previousWindow}
+ try{
+  render();assert.equal(state[6],null);
+  state[0]=[{id:'product',name:'Care item',description:'Test',category:'period-care',price_tetri:100}];state[1]=false;
+  const button=label=>nodes(render(),'button').find(b=>b.props['aria-label']===label);
+  const add=button('Add to cart: Care item');const unsubscribe=effects[1]();
+  try{
+   add.props.onClick();
+   for(let i=0;i<25;i++)button('Increase quantity: Care item').props.onClick();
+   assert.equal(state[3][0].quantity,20);
+   assert.equal(button('Increase quantity: Care item').props.disabled,true);
+   assert.deepEqual(JSON.parse(storage.at(-1)),{rows:[{id:'product',quantity:20}],pending:[]});
+   state[0][0].stock_quantity=0;
+   for(let i=0;i<19;i++)button('Decrease quantity: Care item').props.onClick();
+   assert.equal(state[3][0].quantity,1);
+   assert.equal(button('Remove from cart: Care item').props.disabled,false);
+   button('Remove from cart: Care item').props.onClick();
+   assert.deepEqual(JSON.parse(storage.at(-1)),{rows:[],pending:[]});
+   assert.equal(button('Out of stock').props.disabled,true);
+   assert.ok(!storage.join('').includes('recipient'));
+  }finally{unsubscribe()}
+ }finally{globalThis.localStorage=previous;globalThis.window=previousWindow}
 });
 test('market API rejects duplicated lines exceeding 20 before fetching products or creating an order',async()=>{
  const boundary={ApiError,checked,failure,result,requireUser:async()=>({user:{id:'owner'}}),requireFeature:async()=>{}};
