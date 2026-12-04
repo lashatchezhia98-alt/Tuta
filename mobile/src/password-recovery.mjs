@@ -1,6 +1,21 @@
 export const MOBILE_AUTH_CALLBACK = "com.tutahealth.app://auth-callback";
 export const WEB_PASSWORD_RECOVERY = "https://tutahealth.ge/forgot-password";
 
+// Supabase returns success even for unregistered addresses. A successful
+// request is not proof that the account exists or the inbox received an email.
+export const recoveryRequestCopy = {
+  ka: {
+    title: "აღდგენის მოთხოვნა გაიგზავნა",
+    details: "თუ ეს ელფოსტა თუთაზე რეგისტრირებულია, აღდგენის ბმული გამოგზავნილია. თუ წერილი არ ჩანს, შეამოწმე სპამიც.",
+    resend: "ბმულის ხელახლა გაგზავნა",
+  },
+  en: {
+    title: "Recovery request sent",
+    details: "If this email is registered with Tuta, we’ve sent a recovery link. If you don’t see the email, check spam too.",
+    resend: "Resend recovery link",
+  },
+};
+
 /** @returns {"expired" | "invalid" | null} */
 export function recoveryLinkError(search = "", hash = "") {
   const params = [new URLSearchParams(search), new URLSearchParams(hash.replace(/^#/, ""))];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryLinkError } from "../src/password-recovery.mjs";
+import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryLinkError, recoveryRequestCopy } from "../src/password-recovery.mjs";
 
 test("expired links are recognized in a browser query or fragment without a session", () => {
   assert.equal(recoveryLinkError("?error_code=otp_expired"), "expired");
@@ -40,4 +40,15 @@ test("web and app continue the recovery session instead of signing out", () => {
   assert.doesNotMatch(webReset + appReset, /signOut|signInWithPassword/);
   assert.match(app, /automaticallyAdjustKeyboardInsets/);
   assert.match(app, /marginBottom: keyboard.overlap/);
+});
+
+test("native recovery confirms an accepted request without disclosing account existence", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const request = app.split("const { error } = await supabase.auth.resetPasswordForEmail(")[1].split("} else if (isReset)")[0];
+  assert.match(request, /if \(error\) throw error;\s*Keyboard\.dismiss\(\);\s*setRecoveryRequested\(true\);/);
+  assert.match(app, /isForgot && recoveryRequested \? \(/);
+  assert.match(app, /setEmail\(value\); if \(isForgot\) \{ setRecoveryRequested\(false\)/);
+  assert.match(recoveryRequestCopy.ka.details, /^თუ .* რეგისტრირებულია/);
+  assert.match(recoveryRequestCopy.en.details, /^If this email is registered/);
+  assert.match(recoveryRequestCopy.ka.title, /მოთხოვნა გაიგზავნა/);
 });

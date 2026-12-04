@@ -17,12 +17,48 @@ function nodes(tree,type){
  if(!tree||typeof tree!=='object')return [];
  return [...(tree.type===type?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(child=>nodes(child,type))];
 }
-function interactiveModule(path,mocks={}){
+function interactiveModule(path,mocks={},name='default'){
  const state=[];let cursor=0;
- const react={useId:()=>':test-password:',useState(initial){const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==='function'?initial():initial;return [state[slot],value=>{state[slot]=typeof value==='function'?value(state[slot]):value}];}};
- const Component=sourceModule(path,{...mocks,react}).default;
+ const react={useId:()=>':test-password:',useEffect(){},useState(initial){const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==='function'?initial():initial;return [state[slot],value=>{state[slot]=typeof value==='function'?value(state[slot]):value}];}};
+ const Component=sourceModule(path,{...mocks,react})[name];
  return props=>{cursor=0;return Component(props)};
 }
+
+test('recovery confirmation is explicit only after acceptance and disappears on edit or SMTP failure',async()=>{
+ const originalWindow=globalThis.window;
+ let finish;
+ let requested=[];
+ const unrelated=Object.fromEntries(['brand-mark','site-social-links','header-actions','cycle-overview','premium-checkout','premium-comparison','health-workspace','library','care-workspace','marketplace','free-calculator'].map(name=>[`@/components/${name}`,{__esModule:true,default:()=>null}]));
+ const render=interactiveModule('app/inner-page.tsx',{
+  ...unrelated,
+  'next/navigation':{useRouter:()=>({})},
+  '../lib/supabase-browser':{getSupabaseBrowserClient:()=>({auth:{resetPasswordForEmail:(email,options)=>{requested.push({email,...options});return new Promise(resolve=>{finish=resolve})}}})},
+  '@/components/site-copy-provider':{SiteCopyText:()=>null,useSiteCopyText:()=>''},
+ },'AuthPage');
+ const view=()=>render({kind:'forgot-password',lang:'ka'});
+ const submit=()=>nodes(view(),'form')[0].props.onSubmit({preventDefault(){}});
+ const change=value=>nodes(view(),'input')[0].props.onChange({target:{value}});
+ const status=()=>nodes(view(),'div').find(node=>node.props.role==='status');
+ globalThis.window={location:{origin:'https://tutahealth.ge'}};
+ try{
+  assert.equal(status().props.className,'sr-only');
+  change(' Example@Example.org ');
+  const sending=submit();
+  assert.equal(status().props.className,'sr-only');
+  assert.equal(nodes(view(),'button').at(-1).props.disabled,true);
+  assert.deepEqual(requested,[{email:'example@example.org',redirectTo:'https://tutahealth.ge/reset-password'}]);
+  finish({error:null}); await sending;
+  assert.equal(status().props.className,'auth-notice');
+  assert.equal(nodes(status(),'strong')[0].props.children,'აღდგენის მოთხოვნა გაიგზავნა');
+  assert.equal(nodes(view(),'button').at(-1).props.children,'ბმულის ხელახლა გაგზავნა');
+  change('other@example.org');
+  assert.equal(status().props.className,'sr-only');
+  const failing=submit();
+  finish({error:{status:500,code:'unexpected_failure'}}); await failing;
+  assert.equal(status().props.className,'sr-only');
+  assert.ok(nodes(view(),'p').find(node=>node.props.role==='alert'));
+ }finally{globalThis.window=originalWindow;}
+});
 
 test('both web password fields have identical controls and distinct linked labels',()=>{
  const PasswordField=sourceModule('components/password-field.tsx').default;

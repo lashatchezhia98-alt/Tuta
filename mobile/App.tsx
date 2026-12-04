@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   AppState,
   BackHandler,
   Image,
+  Keyboard,
   Linking,
   Platform,
   Pressable,
@@ -89,7 +91,7 @@ import {
 import { useMembership } from "./src/useMembership";
 import { api, apiRoot } from "./src/api";
 import { paymentReturnTarget } from "./src/payment-return.mjs";
-import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, WEB_PASSWORD_RECOVERY } from "./src/password-recovery.mjs";
+import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryRequestCopy, WEB_PASSWORD_RECOVERY } from "./src/password-recovery.mjs";
 import { useFormKeyboard } from "./src/use-form-keyboard";
 
 const KEY = "tuta.mobile.v1";
@@ -1956,6 +1958,7 @@ function AuthScreen({
     [birthDate, setBirthDate] = useState(""),
     [message, setMessage] = useState("");
   const [pendingEmail, setPendingEmail] = useState<PendingEmail | null>(null);
+  const [recoveryRequested, setRecoveryRequested] = useState(false);
   const isReset = kind === "reset",
     isForgot = kind === "forgot";
   const title =
@@ -1967,6 +1970,7 @@ function AuthScreen({
           ? t("პაროლის აღდგენა.", "Reset your password.")
           : t("ახალი პაროლი.", "Choose a new password.");
   const submit = async () => {
+    if (busy) return;
     if (!supabase) {
       setMessage(
         t(
@@ -2014,6 +2018,7 @@ function AuthScreen({
     setBusy(true);
     clearRecoveryLinkIssue();
     setMessage("");
+    setRecoveryRequested(false);
     try {
       if (isForgot) {
         const { error } = await supabase.auth.resetPasswordForEmail(
@@ -2021,12 +2026,12 @@ function AuthScreen({
           { redirectTo: MOBILE_AUTH_CALLBACK },
         );
         if (error) throw error;
-        setMessage(
-          t(
-            "თუ ანგარიში არსებობს, აღდგენის ბმულს ელფოსტაზე მიიღებ. შეამოწმე სპამიც.",
-            "If the account exists, a recovery link will arrive by email. Check spam too.",
-          ),
-        );
+        Keyboard.dismiss();
+        setRecoveryRequested(true);
+        if (Platform.OS === "ios") {
+          const { title, details } = recoveryRequestCopy[lang];
+          AccessibilityInfo.announceForAccessibility(`${title}. ${details}`);
+        }
       } else if (isReset) {
         const {
           data: { session },
@@ -2215,7 +2220,8 @@ function AuthScreen({
             textContentType="emailAddress"
             style={s.input}
             value={email}
-            onChangeText={setEmail}
+            editable={!isForgot || !busy}
+            onChangeText={value => { setEmail(value); if (isForgot) { setRecoveryRequested(false); setMessage(""); } }}
           />
         </View>
       )}
@@ -2303,6 +2309,12 @@ function AuthScreen({
           <T accessibilityLiveRegion="polite">{message}</T>
         </View>
       ) : null}
+      {isForgot && recoveryRequested ? (
+        <View accessible accessibilityLiveRegion="polite" style={[s.banner, { backgroundColor: "#edf8f1", borderColor: "#a8ceb9", borderWidth: 1 }]}>
+          <T weight="bold" style={{ color: "#214d34" }}>{recoveryRequestCopy[lang].title}</T>
+          <T style={{ color: "#214d34" }}>{recoveryRequestCopy[lang].details}</T>
+        </View>
+      ) : null}
       <CTA
         title={
           busy
@@ -2312,7 +2324,7 @@ function AuthScreen({
               : kind === "register"
                 ? t("ანგარიშის შექმნა", "Create account")
                 : isForgot
-                  ? t("ბმულის გაგზავნა", "Send recovery link")
+                  ? recoveryRequested ? recoveryRequestCopy[lang].resend : t("ბმულის გაგზავნა", "Send recovery link")
                   : t("პაროლის შეცვლა", "Update password")
         }
         disabled={busy}
