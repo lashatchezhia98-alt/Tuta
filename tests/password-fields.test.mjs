@@ -17,20 +17,20 @@ function nodes(tree,type){
  if(!tree||typeof tree!=='object')return [];
  return [...(tree.type===type?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(child=>nodes(child,type))];
 }
-function interactiveModule(path,mocks={},name='default'){
+function interactiveModule(path,mocks={},name='default',effect=()=>{}){
  const state=[];let cursor=0;
- const react={useId:()=>':test-password:',useEffect(){},useState(initial){const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==='function'?initial():initial;return [state[slot],value=>{state[slot]=typeof value==='function'?value(state[slot]):value}];}};
+ const react={useId:()=>':test-password:',useEffect:effect,useState(initial){const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==='function'?initial():initial;return [state[slot],value=>{state[slot]=typeof value==='function'?value(state[slot]):value}];}};
  const Component=sourceModule(path,{...mocks,react})[name];
  return props=>{cursor=0;return Component(props)};
 }
+const unrelatedAuthImports=Object.fromEntries(['brand-mark','site-social-links','header-actions','cycle-overview','premium-checkout','premium-comparison','health-workspace','library','care-workspace','marketplace','free-calculator'].map(name=>[`@/components/${name}`,{__esModule:true,default:()=>null}]));
 
 test('recovery confirmation is explicit only after acceptance and disappears on edit or SMTP failure',async()=>{
  const originalWindow=globalThis.window;
  let finish;
  let requested=[];
- const unrelated=Object.fromEntries(['brand-mark','site-social-links','header-actions','cycle-overview','premium-checkout','premium-comparison','health-workspace','library','care-workspace','marketplace','free-calculator'].map(name=>[`@/components/${name}`,{__esModule:true,default:()=>null}]));
  const render=interactiveModule('app/inner-page.tsx',{
-  ...unrelated,
+  ...unrelatedAuthImports,
   'next/navigation':{useRouter:()=>({})},
   '../lib/supabase-browser':{getSupabaseBrowserClient:()=>({auth:{resetPasswordForEmail:(email,options)=>{requested.push({email,...options});return new Promise(resolve=>{finish=resolve})}}})},
   '@/components/site-copy-provider':{SiteCopyText:()=>null,useSiteCopyText:()=>''},
@@ -57,6 +57,34 @@ test('recovery confirmation is explicit only after acceptance and disappears on 
   finish({error:{status:500,code:'unexpected_failure'}}); await failing;
   assert.equal(status().props.className,'sr-only');
   assert.ok(nodes(view(),'p').find(node=>node.props.role==='alert'));
+ }finally{globalThis.window=originalWindow;}
+});
+
+test('an email preview cannot redeem the link; continuing in the browser enables the reset form',async()=>{
+ const originalWindow=globalThis.window;
+ const effects=[],calls=[],replaced=[];
+ const token='tuta-test-recovery-hash';
+ const render=interactiveModule('app/inner-page.tsx',{
+  ...unrelatedAuthImports,
+  'next/navigation':{useRouter:()=>({})},
+  '../lib/supabase-browser':{getSupabaseBrowserClient:()=>({auth:{verifyOtp:async proof=>{
+    calls.push(proof);return {data:{session:{user:{id:'fixture-user'}}},error:null};
+  }}})},
+  '@/components/site-copy-provider':{SiteCopyText:()=>null,useSiteCopyText:()=>''},
+ },'AuthPage',cb=>effects.push(cb));
+ globalThis.window={location:{search:'',hash:`#type=recovery&token_hash=${token}&app=1`,pathname:'/reset-password'},history:{state:null,replaceState:(_a,_b,c)=>replaced.push(c)}};
+ const view=()=>render({kind:'reset-password',lang:'en'});
+ try{
+  view(); effects[1](); await Promise.resolve();
+  const landing=view();
+  assert.deepEqual(calls,[]);
+  assert.equal(nodes(landing,'a').find(n=>n.props.children==='Continue in the Tuta app').props.href,`com.tutahealth.app://auth-callback?type=recovery&token_hash=${token}`);
+  assert.equal(nodes(landing,'button')[0].props.children,'Continue in the browser');
+  nodes(landing,'form')[0].props.onSubmit({preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[{token_hash:token,type:'recovery'}]);
+  assert.deepEqual(replaced,['/reset-password']);
+  assert.equal(nodes(view(),'button').at(-1).props.disabled,false);
  }finally{globalThis.window=originalWindow;}
 });
 

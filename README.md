@@ -58,6 +58,8 @@ In Supabase **Authentication → URL Configuration**, set the Site URL to the de
 The mobile scheme is declared in `mobile/app.json`, so rebuild/reinstall the native app after changing it. In Supabase **Authentication → Providers**, enable email/password authentication and choose whether signups require email confirmation. Configure Supabase Auth's SMTP in the Supabase dashboard for reliable delivery. Mailtrap values in this repository's `.env.local` do **not** automatically configure Supabase's confirmation or recovery emails.
 
 Website routes: `/register`, `/login`, `/forgot-password`, and `/reset-password`. The reset URL requires a valid emailed recovery session. Password reset requests intentionally show the same response whether the account exists or not.
+
+Deploy the web `/reset-password` handoff before applying `supabase/templates/recovery.html` in Supabase **Authentication → Emails → Reset password**. The email holds a one-time proof in the URL fragment, not a signed-in session. The page exchanges it only after the recipient chooses to continue in the browser or in the app (mobile 1.1.48+). Disable link tracking on transactional auth emails so mail providers do not rewrite recovery links. Older app builds can choose the browser option.
 Registration requires email (also the sign-in username), first name, last name, nickname, date of birth, and password. Profile details are stored in Supabase Auth user metadata; the email and password remain the sign-in credentials. Nicknames are not unique. A minimum-age policy has not yet been established; decide and implement it before public launch.
 
 ## Admin access

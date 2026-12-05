@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryLinkError, recoveryRequestCopy } from "../src/password-recovery.mjs";
+import { activateRecovery, authCallback, MOBILE_AUTH_CALLBACK, recoveryAppUrl, recoveryError, recoveryLinkError, recoveryProof, recoveryRequestCopy } from "../src/password-recovery.mjs";
 
 test("expired links are recognized in a browser query or fragment without a session", () => {
   assert.equal(recoveryLinkError("?error_code=otp_expired"), "expired");
@@ -29,6 +29,32 @@ test("password recovery distinguishes network, expired link, weak password and r
   assert.equal(recoveryError({ status: 429 }), "rate");
 });
 
+test("the email landing page hands off only an unambiguous recovery proof to Tuta", () => {
+  const token = "sha224-local-test-token-hash";
+  const proof = { token_hash: token, type: "recovery" };
+  assert.deepEqual(recoveryProof("", `#type=recovery&token_hash=${token}&app=1`), proof);
+  assert.deepEqual(authCallback(recoveryAppUrl(proof)), proof);
+  assert.deepEqual(authCallback(`${MOBILE_AUTH_CALLBACK}/#type=recovery&token_hash=${token}`), proof);
+  assert.equal(authCallback(`othertuta://auth-callback?type=recovery&token_hash=${token}`), null);
+  for (const params of [
+    `?type=invite&token_hash=${token}`, `?type=recovery&token_hash=${token}&access_token=extra`,
+    `?type=recovery&token_hash=${token}#token_hash=different`, `?type=recovery&token_hash=${token}#type=signup`,
+  ]) assert.deepEqual(authCallback(`${MOBILE_AUTH_CALLBACK}${params}`), { error: "invalid" });
+});
+
+test("reset requires a verified session and an expired proof must never reuse a previous login", async () => {
+  const session = { user: { id: "fixture-user" }, access_token: "fixture" };
+  const proof = { token_hash: "sha224-local-test-token-hash", type: "recovery" };
+  assert.equal(await activateRecovery({ verifyOtp: async request => {
+    assert.deepEqual(request, proof);
+    return { data: { session }, error: null };
+  } }, proof), session);
+  await assert.rejects(activateRecovery({ verifyOtp: async () => ({ data: { session: null }, error: { code: "otp_expired" } }),
+    getSession: () => assert.fail("must not reuse an ordinary session") }, proof), { code: "otp_expired" });
+  await assert.rejects(activateRecovery({ setSession: async () => ({ data: { session: null }, error: null }) },
+    { access_token: "fixture", refresh_token: "fixture" }), { code: "session_not_found" });
+});
+
 test("web and app continue the recovery session instead of signing out", () => {
   const web = readFileSync(new URL("../../app/inner-page.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
@@ -37,9 +63,22 @@ test("web and app continue the recovery session instead of signing out", () => {
   assert.match(webReset, /session\?\.user\.id!==recoveryUser/);
   assert.match(webReset, /updateUser\(\{password\}\)[\s\S]+finish\(\)/);
   assert.match(appReset, /updateUser\(\{ password \}\)[\s\S]+onRecovered\(\)/);
+  assert.match(appReset, /session\?\.user\.id !== recoveryUserId/);
   assert.doesNotMatch(webReset + appReset, /signOut|signInWithPassword/);
   assert.match(app, /automaticallyAdjustKeyboardInsets/);
   assert.match(app, /marginBottom: keyboard.overlap/);
+});
+
+test("invalid native callbacks do not return silently to the send-link form", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const receive = app.split("const receive = (url: string | null)")[1].split("const save = async")[0];
+  assert.match(receive, /Linking\.addEventListener[\s\S]+Linking\.getInitialURL/);
+  assert.match(receive, /activateRecovery\(auth, callback\)[\s\S]+setAuthMode\("reset"\)/);
+  assert.match(receive, /setAuthMode\("recovery-problem"\)/);
+  assert.doesNotMatch(receive, /setAuthMode\("forgot"\)/);
+  const template = readFileSync(new URL("../../supabase/templates/recovery.html", import.meta.url), "utf8");
+  assert.match(template, /\.SiteURL.*\/reset-password#type=recovery&amp;token_hash=\{\{ \.TokenHash \}\}/);
+  assert.doesNotMatch(template, /ConfirmationURL|access_token|refresh_token/);
 });
 
 test("native recovery confirms an accepted request without disclosing account existence", () => {

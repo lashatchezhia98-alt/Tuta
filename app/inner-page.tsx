@@ -7,7 +7,7 @@ import type { Session } from "@supabase/supabase-js";
 import { CycleSettings, isoDate } from "../lib/cycle";
 import { getSupabaseBrowserClient } from "../lib/supabase-browser";
 import { authRedirectBase } from "../lib/auth-redirect";
-import { recoveryError, recoveryLinkError, recoveryRequestCopy } from "../mobile/src/password-recovery.mjs";
+import { activateRecovery, recoveryAppUrl, recoveryError, recoveryLinkError, recoveryProof, recoveryRequestCopy } from "../mobile/src/password-recovery.mjs";
 import {useHealthState,type HealthData} from "./use-health-state";
 import {isSexualActivity,sexualActivityOptions,type SexualActivity} from "../mobile/src/sexual-activity";
 import BrandMark from '@/components/brand-mark';
@@ -57,6 +57,7 @@ export function AuthPage({kind,lang,onAuthenticated}:{kind:"login"|"register"|"f
   const [confirmPassword,setConfirmPassword]=useState("");
   const [busy,setBusy]=useState(false);
   const [recoveryUser,setRecoveryUser]=useState<string|null>(null);
+  const [recoveryHandoff,setRecoveryHandoff]=useState<{proof:NonNullable<ReturnType<typeof recoveryProof>>;app:boolean}|null>(null);
   const [doctorInvitation,setDoctorInvitation]=useState(false);
   const [recoveryLinkState,setRecoveryLinkState]=useState<"missing"|"expired"|"invalid"|"network"|null>(null);
   const recoveryReady=Boolean(recoveryUser);
@@ -96,6 +97,15 @@ export function AuthPage({kind,lang,onAuthenticated}:{kind:"login"|"register"|"f
       }
       const hash=new URLSearchParams(fragment.slice(1));
       const query=new URLSearchParams(search);
+      const proof=recoveryProof(search,fragment);
+      if(proof){
+        queueMicrotask(()=>{if(active)setRecoveryHandoff({proof,app:hash.get("app")==="1"||query.get("app")==="1"})});
+        return()=>{active=false};
+      }
+      if(hash.has("token_hash")||query.has("token_hash")){
+        queueMicrotask(()=>{if(active)setRecoveryLinkState("invalid")});
+        return()=>{active=false};
+      }
       const supabase=getSupabaseBrowserClient();
       const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
         if(active&&event==="PASSWORD_RECOVERY"&&session){setRecoveryUser(session.user.id);setRecoveryLinkState(null)}
@@ -118,6 +128,24 @@ export function AuthPage({kind,lang,onAuthenticated}:{kind:"login"|"register"|"f
       return()=>{active=false;subscription.unsubscribe()};
     }catch{queueMicrotask(()=>{if(active)setRecoveryLinkState("network")});return()=>{active=false}}
   },[reset]);
+
+  async function continueRecovery(){
+    if(!recoveryHandoff||busy)return;
+    setBusy(true);setError("");
+    try{
+      const session=await activateRecovery(getSupabaseBrowserClient().auth,recoveryHandoff.proof);
+      setRecoveryUser(session.user.id);setRecoveryLinkState(null);setRecoveryHandoff(null);
+      window.history.replaceState(window.history.state,"",window.location.pathname);
+    }catch(cause){
+      const issue=recoveryError(cause);
+      if(issue==="network"||issue==="rate"){
+        setError(ka?"ბმულის შემოწმება ვერ მოხერხდა. ცოტა ხანში სცადე ხელახლა.":"The link could not be checked. Try again in a moment.");
+      }else{
+        setRecoveryHandoff(null);setRecoveryLinkState(issue==="expired"?"expired":"invalid");
+        window.history.replaceState(window.history.state,"",window.location.pathname);
+      }
+    }finally{setBusy(false)}
+  }
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -182,7 +210,12 @@ export function AuthPage({kind,lang,onAuthenticated}:{kind:"login"|"register"|"f
     <EmailCodeForm pending={pendingEmail} lang={lang} onBack={()=>setPendingEmail(null)} onVerified={finish}/>
     </>:<><h1><SiteCopyText id={`page.${kind}.0`} lang={lang}/></h1><p><SiteCopyText id={`page.${kind}.1`} lang={lang}/></p>
     {login&&!onAuthenticated&&<a className="auth-register-link" href="/register"><SiteCopyText id="nav.register" lang={lang}/></a>}
-    <form onSubmit={submit} noValidate={false}>
+    {reset&&recoveryHandoff?<div className="auth-recovery-handoff">
+      <p>{ka?"ბმულის დასადასტურებლად აირჩიე, სად გინდა ახალი პაროლის დაყენება.":"Choose where to set your new password and confirm this link."}</p>
+      {recoveryHandoff.app&&!busy&&<a className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4" href={recoveryAppUrl(recoveryHandoff.proof)} rel="noreferrer">{ka?"გაგრძელება თუთას აპში":"Continue in the Tuta app"}</a>}
+      {error&&<p className="admin-login-error" role="alert">{error}</p>}
+      <form onSubmit={event=>{event.preventDefault();void continueRecovery()}}><button type="submit" disabled={busy}>{busy?(ka?"ბმული მოწმდება…":"Checking your link…"):(ka?"გაგრძელება ბრაუზერში":"Continue in the browser")}</button></form>
+    </div>:<form onSubmit={submit} noValidate={false}>
     {!reset&&<label><SiteCopyText id="auth.email" lang={lang}/><input type="email" placeholder="name@example.com" autoComplete="email" value={email} readOnly={forgot&&busy} onChange={e=>{setEmail(e.target.value);if(forgot){setRecoveryRequested(false);setError("")}}} required/></label>}
     {register&&<label><SiteCopyText id="auth.firstName" lang={lang}/><input type="text" autoComplete="given-name" value={firstName} onChange={e=>setFirstName(e.target.value)} required maxLength={80}/></label>}
     {register&&<label><SiteCopyText id="auth.lastName" lang={lang}/><input type="text" autoComplete="family-name" value={lastName} onChange={e=>setLastName(e.target.value)} required maxLength={80}/></label>}
@@ -194,7 +227,7 @@ export function AuthPage({kind,lang,onAuthenticated}:{kind:"login"|"register"|"f
     {forgot&&<div role="status" aria-atomic="true" className={recoveryRequested?"auth-notice":"sr-only"}>{recoveryRequested&&<><strong>{recoveryRequestCopy[lang].title}</strong><br/>{recoveryRequestCopy[lang].details}</>}</div>}
     {reset&&!recoveryReady&&recoveryLinkState&&<p className="admin-login-error" role="alert">{recoveryLinkState==="network"?(ka?"კავშირის შემოწმება ვერ მოხერხდა. სცადე ხელახლა.":"Could not verify your recovery link. Try again."):recoveryLinkState==="expired"?(ka?"აღდგენის ბმულს ვადა გაუვიდა.":"Your recovery link has expired."):recoveryLinkState==="invalid"?(ka?"აღდგენის ბმული აღარ მოქმედებს.":"This recovery link no longer works."):(ka?"ჯერ გახსენი ელფოსტაზე მიღებული აღდგენის ბმული.":"Open the recovery link from your email first.")}</p>}
     <button type="submit" disabled={busy||(reset&&!recoveryReady)}>{forgot&&recoveryRequested&&!busy?recoveryRequestCopy[lang].resend:<SiteCopyText id={busy?"auth.working":login?"nav.signIn":register?"auth.create":forgot?"auth.send":"auth.reset"} lang={lang}/>}</button>
-  </form>{login&&<a href="/forgot-password"><SiteCopyText id="auth.forgot" lang={lang}/></a>}{reset&&!recoveryReady&&<a href="/forgot-password">{ka?"მოითხოვე ახალი ბმული":"Request a new link"}</a>}{!login&&!onAuthenticated&&<a href="/login"><SiteCopyText id="auth.back" lang={lang}/></a>}</>}</div><div className="auth-art"><div className="auth-moon"/><p><SiteCopyText id="auth.private" lang={lang}/></p></div></section>
+  </form>}{login&&<a href="/forgot-password"><SiteCopyText id="auth.forgot" lang={lang}/></a>}{reset&&!recoveryReady&&!recoveryHandoff&&<a href="/forgot-password">{ka?"მოითხოვე ახალი ბმული":"Request a new link"}</a>}{!login&&!onAuthenticated&&<a href="/login"><SiteCopyText id="auth.back" lang={lang}/></a>}</>}</div><div className="auth-art"><div className="auth-moon"/><p><SiteCopyText id="auth.private" lang={lang}/></p></div></section>
 }
 
 

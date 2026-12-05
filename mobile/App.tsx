@@ -91,7 +91,7 @@ import {
 import { useMembership } from "./src/useMembership";
 import { api, apiRoot } from "./src/api";
 import { paymentReturnTarget } from "./src/payment-return.mjs";
-import { authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryRequestCopy, WEB_PASSWORD_RECOVERY } from "./src/password-recovery.mjs";
+import { activateRecovery, authCallback, MOBILE_AUTH_CALLBACK, recoveryError, recoveryRequestCopy, WEB_PASSWORD_RECOVERY } from "./src/password-recovery.mjs";
 import { useFormKeyboard } from "./src/use-form-keyboard";
 
 const KEY = "tuta.mobile.v1";
@@ -151,7 +151,7 @@ function Shell() {
     [pending, setPending] = useState<Tab | null>(null);
   const [session, setSession] = useState<Session | null>(null),
     [authMode, setAuthMode] = useState<
-      "login" | "register" | "forgot" | "reset" | null
+      "login" | "register" | "forgot" | "reset" | "recovery-checking" | "recovery-problem" | null
     >(null),
     [authBusy, setAuthBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -160,6 +160,8 @@ function Shell() {
   const dockedCare = tab === "care" && Boolean(session) && !authMode;
   const keyboard = useFormKeyboard(formViewport, dockedCare);
   const [recoveryLinkIssue, setRecoveryLinkIssue] = useState<"expired" | "invalid" | "network" | null>(null);
+  const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
+  const recoveryOpen = authMode === "reset" || authMode === "recovery-checking" || authMode === "recovery-problem";
   const [activityRevision, setActivityRevision] = useState(0);
   const [activityTarget, setActivityTarget] = useState<(ActivityPost & { userId: string }) | null>(null);
   const memberId = session?.user.is_anonymous ? undefined : session?.user.id;
@@ -258,8 +260,8 @@ function Shell() {
     } = supabase.auth.onAuthStateChange((event, next) => {
       observed = true;
       accept(next);
-      if (event === "PASSWORD_RECOVERY") setAuthMode("reset");
-      else if (next) setAuthMode((mode) => (mode === "reset" ? mode : null));
+      if (event === "SIGNED_OUT") setRecoveryUserId(null);
+      if (next) setAuthMode((mode) => (mode === "reset" || mode === "recovery-checking" || mode === "recovery-problem" ? mode : null));
     });
     const foreground = AppState.addEventListener("change", (state) => {
       if (state === "active") supabase!.auth.startAutoRefresh();
@@ -373,37 +375,44 @@ function Shell() {
     };
   }, [session?.user.id, refresh]);
   useEffect(() => {
-    if (!supabase) return;
-    let active = true;
-    const receive = async (url: string | null) => {
+    const auth = supabase?.auth;
+    if (!auth) return;
+    let active = true, sawLiveCallback = false, sequence = 0;
+    let queue = Promise.resolve();
+    const receive = (url: string | null) => {
       if (!active || !url || handledAuthLink.current === url) return;
       const callback = authCallback(url);
       if (!callback) return;
       handledAuthLink.current = url;
-      try {
+      const attempt = ++sequence;
+      Keyboard.dismiss();
+      setRecoveryUserId(null);
+      setRecoveryLinkIssue(null);
+      setAuthMode("recovery-checking");
+      const current = () => active && sequence === attempt;
+      queue = queue.then(async () => {
+        if (!current()) return;
         if ("error" in callback) {
           setRecoveryLinkIssue(callback.error);
-          setAuthMode("forgot");
+          setAuthMode("recovery-problem");
           return;
         }
-        const { error } = await supabase!.auth.setSession(callback);
-        if (error) throw error;
-        if (active) { setRecoveryLinkIssue(null); setAuthMode("reset"); }
-      } catch (error) {
-        if (active) {
+        const verified = await activateRecovery(auth, callback);
+        if (current()) { setRecoveryUserId(verified.user.id); setAuthMode("reset"); }
+      }).catch((error: unknown) => {
+        if (current()) {
           const issue = recoveryError(error);
           if (issue === "network") handledAuthLink.current = null;
           setRecoveryLinkIssue(issue === "network" || issue === "expired" ? issue : "invalid");
-          setAuthMode("forgot");
+          setAuthMode("recovery-problem");
         }
-      }
+      });
     };
-    void Linking.getInitialURL()
-      .then(receive)
-      .catch(() => {});
     const listener = Linking.addEventListener("url", (event) => {
-      void receive(event.url);
+      if (authCallback(event.url)) sawLiveCallback = true;
+      receive(event.url);
     });
+    void Linking.getInitialURL().then(url => { if (!sawLiveCallback) receive(url); }).catch(() => {});
     return () => {
       active = false;
       listener.remove();
@@ -766,7 +775,7 @@ function Shell() {
       );
     return <ServicesScreen {...props} />;
   };
-  if (!ready || (session && loadedUser !== session.user.id))
+  if (!recoveryOpen && (!ready || (session && loadedUser !== session.user.id)))
     return (
       <View style={[s.root, { justifyContent: "center" }]}>
         <ActivityIndicator />
@@ -881,12 +890,12 @@ function Shell() {
               style={{ flex: 1, marginBottom: keyboard.overlap }}
               contentContainerStyle={{ paddingBottom: 24 + (keyboard.visible ? 16 : insets.bottom) }}
             >
-          {problem ? (
+          {!recoveryOpen && problem ? (
             <View style={[s.banner, { marginHorizontal: 20 }]}>
               <T accessibilityRole="alert">{problem}</T>
             </View>
           ) : null}
-          {legacy && session ? (
+          {!recoveryOpen && legacy && session ? (
             <View style={[s.banner, { marginHorizontal: 20 }]}>
               <T>
                 {t(
@@ -927,8 +936,22 @@ function Shell() {
               </View>
             </View>
           ) : null}
-              {authMode ? (
+              {authMode === "recovery-checking" ? (
+                <View style={s.content}>
+                  <ActivityIndicator />
+                  <T accessibilityLiveRegion="polite">{t("აღდგენის ბმული მოწმდება…", "Checking your recovery link…")}</T>
+                </View>
+              ) : authMode === "recovery-problem" ? (
+                <View style={s.content}>
+                  <T weight="display" style={s.title}>{t("ბმული ვერ გაიხსნა", "Could not open the link")}</T>
+                  <T accessibilityRole="alert" style={s.banner}>{recoveryLinkIssue === "network"
+                    ? t("შეამოწმე ინტერნეტი და იმავე ბმულს წერილიდან კიდევ ერთხელ დააჭირე.", "Check your connection and open the same link from your email again.")
+                    : t("ბმული უკვე გამოყენებულია, არასწორია ან ვადა გაუვიდა. მოითხოვე ახალი ბმული და გახსენი ბოლო წერილი.", "The link was used, is invalid, or has expired. Request a new link and open the latest email.")}</T>
+                  <CTA title={t("ახალი ბმულის მოთხოვნა", "Request a new link")} onPress={() => { setRecoveryLinkIssue(null); setAuthMode("forgot"); }} />
+                </View>
+              ) : authMode ? (
                 <AuthScreen
+                  key={authMode === "reset" ? `reset:${recoveryUserId}` : "account-entry"}
                   kind={authMode}
                   lang={data.lang}
                   busy={authBusy}
@@ -937,9 +960,9 @@ function Shell() {
                   forgot={() => setAuthMode("forgot")}
                   login={() => { setRecoveryLinkIssue(null); setAuthMode("login"); }}
                   register={() => setAuthMode("register")}
-                  recoveryLinkIssue={recoveryLinkIssue}
+                  recoveryUserId={recoveryUserId}
                   clearRecoveryLinkIssue={() => setRecoveryLinkIssue(null)}
-                  onRecovered={() => { setRecoveryLinkIssue(null); setAuthMode(null); }}
+                  onRecovered={() => { setRecoveryUserId(null); setRecoveryLinkIssue(null); setAuthMode(null); }}
                 />
               ) : (
                 <View key={session?.user.id || "guest"}>
@@ -1932,7 +1955,7 @@ function AuthScreen({
   forgot,
   login,
   register,
-  recoveryLinkIssue,
+  recoveryUserId,
   clearRecoveryLinkIssue,
   onRecovered,
 }: {
@@ -1944,7 +1967,7 @@ function AuthScreen({
   forgot: () => void;
   login: () => void;
   register: () => void;
-  recoveryLinkIssue: "expired" | "invalid" | "network" | null;
+  recoveryUserId: string | null;
   clearRecoveryLinkIssue: () => void;
   onRecovered: () => void;
 }) {
@@ -2036,7 +2059,7 @@ function AuthScreen({
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        if (!session) {
+        if (!recoveryUserId || session?.user.id !== recoveryUserId) {
           setMessage(
             t(
               "ჯერ გახსენი ელფოსტაზე მიღებული აღდგენის ბმული.",
@@ -2145,13 +2168,6 @@ function AuthScreen({
               "Your cycle entries are saved to your account and available on all devices.",
             )}
       </T>
-      {isForgot && recoveryLinkIssue && (
-        <T accessibilityRole="alert" style={[s.banner, { marginBottom: 16 }]}>
-          {recoveryLinkIssue === "network"
-            ? t("კავშირი ვერ შედგა. შეამოწმე ინტერნეტი და ისევ გახსენი ბმული.", "Check your connection and open the link again.")
-            : t("აღდგენის ბმული აღარ მოქმედებს. მოითხოვე ახალი ბმული.", "This reset link no longer works. Request a new one.")}
-        </T>
-      )}
       {isForgot && (
         <Pressable
           accessibilityRole="link"
